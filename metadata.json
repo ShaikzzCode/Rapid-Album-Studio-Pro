@@ -1,0 +1,6 @@
+{
+  "name": "RapidAlbum Studio",
+  "description": "High-speed wedding album designer with real-time local folder sync, smart RAPID_CLIP_BOX PSD template matching, and a Photoshop-style multi-layer workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
