@@ -1,0 +1,87 @@
+[
+  {
+    "id": "dark-studio",
+    "label": "Dark Studio",
+    "desc": "Deep obsidian workspace with warm amber accent",
+    "colors": {
+      "bg": "#0d0d0f",
+      "panel": "#18181b",
+      "panelAlt": "#141417",
+      "panelElevated": "#1f1f24",
+      "canvasBg": "#111113",
+      "border": "rgba(255,255,255,0.10)",
+      "text": "#e4e4e7",
+      "textMuted": "#a1a1aa",
+      "accent": "#e5a93c",
+      "dot": "rgba(255,255,255,0.055)"
+    }
+  },
+  {
+    "id": "midnight-slate",
+    "label": "Midnight Slate",
+    "desc": "Cool deep navy studio with sky blue accent",
+    "colors": {
+      "bg": "#0b1120",
+      "panel": "#111a2e",
+      "panelAlt": "#0d1526",
+      "panelElevated": "#17223a",
+      "canvasBg": "#090f1d",
+      "border": "rgba(148,163,184,0.16)",
+      "text": "#e2e8f0",
+      "textMuted": "#94a3b8",
+      "accent": "#38bdf8",
+      "dot": "rgba(148,163,184,0.09)"
+    }
+  },
+  {
+    "id": "charcoal-pro",
+    "label": "Charcoal Pro",
+    "desc": "Classic neutral gray Photoshop studio feel",
+    "colors": {
+      "bg": "#1e1e20",
+      "panel": "#28282b",
+      "panelAlt": "#212124",
+      "panelElevated": "#323236",
+      "canvasBg": "#38383c",
+      "border": "rgba(255,255,255,0.12)",
+      "text": "#f1f1f3",
+      "textMuted": "#b0b0b8",
+      "accent": "#e5a93c",
+      "dot": "rgba(255,255,255,0.06)"
+    }
+  },
+  {
+    "id": "emerald-noir",
+    "label": "Emerald Noir",
+    "desc": "Deep forest charcoal with crisp emerald accent",
+    "colors": {
+      "bg": "#0b1210",
+      "panel": "#121d1a",
+      "panelAlt": "#0d1614",
+      "panelElevated": "#192924",
+      "canvasBg": "#0c1412",
+      "border": "rgba(52,211,153,0.16)",
+      "text": "#ecfdf5",
+      "textMuted": "#86b5a5",
+      "accent": "#34d399",
+      "dot": "rgba(52,211,153,0.08)"
+    }
+  },
+  {
+    "id": "light-studio",
+    "label": "Light Studio",
+    "desc": "Bright gallery daylight workspace",
+    "colors": {
+      "bg": "#e4e4e7",
+      "panel": "#f4f4f6",
+      "panelAlt": "#e8e8ec",
+      "panelElevated": "#ffffff",
+      "canvasBg": "#d4d4d8",
+      "border": "rgba(0,0,0,0.14)",
+      "text": "#18181b",
+      "textMuted": "#52525b",
+      "accent": "#c78312",
+      "dot": "rgba(0,0,0,0.08)"
+    }
+  }
+]

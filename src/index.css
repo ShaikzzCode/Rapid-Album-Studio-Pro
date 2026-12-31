@@ -1,0 +1,218 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
+    --font-serif: 'Cormorant Garamond', Georgia, serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Dynamic Studio Theme Tokens (populated from themes.json / user custom colors) */
+    --t-bg: #0d0d0f;
+    --t-panel: #18181b;
+    --t-panel-alt: #141417;
+    --t-panel-elevated: #1f1f24;
+    --t-canvas-bg: #111113;
+    --t-border: rgba(255, 255, 255, 0.10);
+    --t-text: #e4e4e7;
+    --t-text-muted: #a1a1aa;
+    --t-accent: #e5a93c;
+    --t-dot: rgba(255, 255, 255, 0.055);
+    --app-font-size: 13px;
+  }
+
+  html {
+    font-size: var(--app-font-size, 13px);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: var(--t-bg);
+    color: var(--t-text);
+  }
+
+  /* Custom studio scrollbars */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--t-panel-alt);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--t-text-muted) 40%, transparent);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--t-text-muted) 65%, transparent);
+  }
+}
+
+.font-serif-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Studio canvas dot grid */
+.canvas-workspace-bg {
+  background-color: var(--t-canvas-bg);
+  background-image: radial-gradient(var(--t-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Checkerboard transparency indicator for masks/stickers */
+.alpha-checker {
+  background-color: var(--t-panel-elevated);
+  background-image:
+    linear-gradient(45deg, rgba(128, 128, 128, 0.22) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(128, 128, 128, 0.22) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(128, 128, 128, 0.22) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(128, 128, 128, 0.22) 75%);
+  background-size: 12px 12px;
+  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+}
+
+/* Custom range input styling for Photoshop-style sliders */
+input[type='range'].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--t-text-muted) 38%, transparent);
+  outline: none;
+}
+
+input[type='range'].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--t-accent);
+  border: 1px solid var(--t-bg);
+  cursor: pointer;
+}
+
+input[type='range'].studio-slider::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--t-accent);
+  border: 1px solid var(--t-bg);
+  cursor: pointer;
+}
+
+/* ===== Universal Dynamic Theme Mapping (applies across the ENTIRE app!) ===== */
+html[data-theme-active='1'] .bg-\[\#0D0D0F\],
+html[data-theme-active='1'] .bg-\[\#111114\],
+html[data-theme-active='1'] .bg-\[\#121215\],
+html[data-theme-active='1'] .bg-\[\#111113\] {
+  background-color: var(--t-bg) !important;
+}
+
+html[data-theme-active='1'] .bg-\[\#18181B\],
+html[data-theme-active='1'] .bg-\[\#1b1b1f\],
+html[data-theme-active='1'] .bg-\[\#1a1a1f\] {
+  background-color: var(--t-panel) !important;
+}
+
+html[data-theme-active='1'] .bg-\[\#141417\],
+html[data-theme-active='1'] .bg-\[\#141416\],
+html[data-theme-active='1'] .bg-\[\#16161b\],
+html[data-theme-active='1'] .bg-\[\#131316\] {
+  background-color: var(--t-panel-alt) !important;
+}
+
+html[data-theme-active='1'] .bg-\[\#1d1d22\],
+html[data-theme-active='1'] .bg-\[\#1e1e23\],
+html[data-theme-active='1'] .bg-\[\#1F1F24\],
+html[data-theme-active='1'] .bg-\[\#222227\],
+html[data-theme-active='1'] .bg-\[\#23232a\],
+html[data-theme-active='1'] .bg-\[\#26262c\],
+html[data-theme-active='1'] .bg-\[\#2a2a31\] {
+  background-color: var(--t-panel-elevated) !important;
+}
+
+html[data-theme-active='1'] .border-white\/10,
+html[data-theme-active='1'] .border-white\/12,
+html[data-theme-active='1'] .border-white\/15,
+html[data-theme-active='1'] .border-white\/20,
+html[data-theme-active='1'] .border-white\/8,
+html[data-theme-active='1'] .border-white\/6,
+html[data-theme-active='1'] .divide-white\/\[0\.04\] > :not(:first-child) {
+  border-color: var(--t-border) !important;
+}
+
+html[data-theme-active='1'] .text-white,
+html[data-theme-active='1'] .text-zinc-100,
+html[data-theme-active='1'] .text-zinc-200 {
+  color: var(--t-text) !important;
+}
+
+html[data-theme-active='1'] .text-zinc-300,
+html[data-theme-active='1'] .text-zinc-400,
+html[data-theme-active='1'] .text-zinc-500 {
+  color: var(--t-text-muted) !important;
+}
+
+html[data-theme-active='1'] .bg-\[\#E5A93C\] {
+  background-color: var(--t-accent) !important;
+}
+html[data-theme-active='1'] .text-\[\#E5A93C\] {
+  color: var(--t-accent) !important;
+}
+html[data-theme-active='1'] .border-\[\#E5A93C\],
+html[data-theme-active='1'] .border-b-\[\#E5A93C\],
+html[data-theme-active='1'] .border-t-\[\#E5A93C\] {
+  border-color: var(--t-accent) !important;
+}
+html[data-theme-active='1'] .accent-\[\#E5A93C\] {
+  accent-color: var(--t-accent) !important;
+}
+
+/* Authentic Photoshop 1px screen-space marching ants (4px white / 4px black) */
+@keyframes marching-ants {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+.marching-ants-path {
+  stroke-dasharray: 4 4;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+  shape-rendering: crispEdges;
+  animation: marching-ants 0.42s linear infinite;
+}
+.selection-highlight-fill {
+  fill-opacity: 0;
+}
+
+/* Custom crisp Photoshop-style eyedropper cursor when holding Alt */
+.cursor-eyedropper {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 22 1-1h3l9-9' stroke='%23000000' stroke-width='4'/%3E%3Cpath d='m2 22 1-1h3l9-9'/%3E%3Cpath d='M3 21v-3l9-9' stroke='%23000000' stroke-width='3.5'/%3E%3Cpath d='M3 21v-3l9-9'/%3E%3Cpath d='m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z' fill='%23E5A93C' stroke='%23000000' stroke-width='1.5'/%3E%3C/svg%3E") 2 20, crosshair !important;
+}
+
+/* Custom Photoshop-style Lasso selection cursor (hotspot at rope knot tip) */
+.cursor-lasso {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M13.5 16.5C8.5 16.5 4.5 13.5 4.5 9.8C4.5 6.1 8.5 3.2 13.5 3.2C18.5 3.2 21.5 6.1 21.5 9.8C21.5 13.5 18.5 16.5 13.5 16.5Z' stroke='%23000000' stroke-width='3'/%3E%3Cpath d='M13.5 16.5C8.5 16.5 4.5 13.5 4.5 9.8C4.5 6.1 8.5 3.2 13.5 3.2C18.5 3.2 21.5 6.1 21.5 9.8C21.5 13.5 18.5 16.5 13.5 16.5Z' stroke='%23ffffff' stroke-width='1.4'/%3E%3Ccircle cx='5.5' cy='15.8' r='2.1' fill='%23ffffff' stroke='%23000000' stroke-width='1.2'/%3E%3Cpath d='M4.8 17.6L2.5 21.5' stroke='%23000000' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M4.8 17.6L2.5 21.5' stroke='%23ffffff' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") 2 21, crosshair !important;
+}
+
+/* Custom Photoshop-style Patch Tool cursor (stitched fabric patch icon) */
+.cursor-patch {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M5 2L5 8M2 5L8 5' stroke='%23000000' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M5 2L5 8M2 5L8 5' stroke='%23ffffff' stroke-width='1.4' stroke-linecap='round'/%3E%3Crect x='9' y='9' width='12' height='12' rx='2' fill='%231e1e23' stroke='%23000000' stroke-width='2.6'/%3E%3Crect x='9' y='9' width='12' height='12' rx='2' fill='%23f4f4f5' fill-opacity='0.9' stroke='%23ffffff' stroke-width='1.2' stroke-dasharray='2.5 1.5'/%3E%3Cpath d='M12 12.5L13.5 11M17.5 19L19 17.5M12 17.5L13.5 19M17.5 11L19 12.5' stroke='%23000000' stroke-width='1.2' stroke-linecap='round'/%3E%3Ccircle cx='15' cy='15' r='0.9' fill='%23000000'/%3E%3C/svg%3E") 5 5, crosshair !important;
+}
+
