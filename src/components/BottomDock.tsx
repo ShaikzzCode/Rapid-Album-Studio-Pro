@@ -11,6 +11,7 @@ import {
   Layers,
   LayoutGrid,
   Minus,
+  Paintbrush,
   Plus,
   RefreshCw,
   Sparkles,
@@ -35,6 +36,7 @@ interface BottomDockProps {
   assets: StudioAsset[];
   onToggleSmartObject: (val: boolean) => void;
   onOpenPhotosFolder: () => void;
+  onClearPhotosFolder?: () => void;
   onFallbackUploadPhotos: (files: FileList) => void;
   onSelectPhoto: (id: string, mode: 'single' | 'toggle' | 'range') => void;
   onDoubleClickPhoto: (photoId: string) => void;
@@ -86,6 +88,8 @@ interface BottomDockProps {
   externalTabSignal?: { tab: 'images' | 'assets' | 'pfix' | 'builder'; nonce: number } | null;
   focusedPhotoId?: string | null;
   voiceStickyMod?: 'shift' | 'ctrl' | null;
+  isThumbsLoading?: boolean;
+  thumbsProgress?: { done: number; total: number } | null;
 }
 
 type PhotoFilter = 'all' | 'red' | 'yellow' | 'landscape' | 'unused';
@@ -118,6 +122,7 @@ const BottomDockInner: React.FC<BottomDockProps> = ({
   assets,
   onToggleSmartObject,
   onOpenPhotosFolder,
+  onClearPhotosFolder,
   onFallbackUploadPhotos,
   onSelectPhoto,
   onDoubleClickPhoto,
@@ -167,6 +172,8 @@ const BottomDockInner: React.FC<BottomDockProps> = ({
   externalTabSignal,
   focusedPhotoId,
   voiceStickyMod,
+  isThumbsLoading = false,
+  thumbsProgress = null,
 }) => {
   const [activeTab, setActiveTab] = useState<'images' | 'assets' | 'pfix' | 'builder'>('images');
   const [bgGenMode, setBgGenMode] = useState<'gradient' | 'split' | 'half'>('gradient');
@@ -431,6 +438,19 @@ const BottomDockInner: React.FC<BottomDockProps> = ({
               <FolderOpen className="w-3 h-3" />
               Open Folder
             </button>
+
+            {onClearPhotosFolder && (
+              <button
+                type="button"
+                onClick={onClearPhotosFolder}
+                disabled={photos.length === 0 && !photoFolderName}
+                title="Clear Loaded Images Folder"
+                aria-label="Clear Loaded Images Folder"
+                className="flex items-center justify-center p-1.5 text-zinc-300 hover:text-rose-200 hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/35 rounded transition-colors disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+              >
+                <Paintbrush className="w-3.5 h-3.5" />
+              </button>
+            )}
 
             <button
               onClick={() => fileInputRef.current?.click()}
@@ -732,6 +752,17 @@ const BottomDockInner: React.FC<BottomDockProps> = ({
             title="Ctrl+Scroll wheel to smoothly resize thumbnail cards (60px–280px)"
             style={{ ['--thumb-size' as string]: `${thumbSize}px` }}
           >
+            {isThumbsLoading && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-[#121215]/90 backdrop-blur-[2px]">
+                <RefreshCw className="w-5 h-5 text-[#E5A93C] animate-spin" />
+                <span className="text-[12px] font-medium text-zinc-200">
+                  Loading images...
+                  {thumbsProgress && thumbsProgress.total > 0
+                    ? ` (${thumbsProgress.done}/${thumbsProgress.total})`
+                    : ''}
+                </span>
+              </div>
+            )}
             {filteredPhotos.length === 0 ? (
               <div className="h-full flex items-center justify-center gap-3 text-xs text-zinc-500">
                 <span>

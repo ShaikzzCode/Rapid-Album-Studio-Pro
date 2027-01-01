@@ -46,4 +46,21 @@ contextBridge.exposeInMainWorld('rapidElectron', {
   controllerReleaseKeys: () => ipcRenderer.invoke('controller:release-keys'),
   loadAppSettings: () => ipcRenderer.invoke('load-app-settings'),
   saveAppSettings: (patch) => ipcRenderer.invoke('save-app-settings', patch),
+  getSystemInfo: () => ipcRenderer.invoke('system:get-info'),
+  trackThumbDir: (dirPath) => ipcRenderer.invoke('thumbs:track-dir', dirPath),
+  generateThumbsBatch: (args) => ipcRenderer.invoke('thumbs:generate-batch', args),
+  onThumbsProgress: (cb) => {
+    const handler = (_event, p) => cb(p);
+    ipcRenderer.on('thumbs:progress', handler);
+    return () => ipcRenderer.removeListener('thumbs:progress', handler);
+  },
+  listRapidWorkPsds: (dirPath) => ipcRenderer.invoke('fs:list-rapid-work-psds', dirPath),
+  detectPhotoshopPath: (customPath) => ipcRenderer.invoke('photoshop:detect-path', customPath),
+  enterPhotoshopMode: (opts) => ipcRenderer.invoke('photoshop:enter-mode', opts),
+  exitPhotoshopMode: () => ipcRenderer.invoke('photoshop:exit-mode'),
+  setIgnoreMouseEvents: (ignore) => ipcRenderer.invoke('photoshop:set-ignore-mouse', ignore),
+  runPhotoshopCommand: (payload) => ipcRenderer.invoke('photoshop:run-command', payload),
+  minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
+  toggleMaximizeWindow: () => ipcRenderer.invoke('window:toggle-maximize'),
+  closeWindow: () => ipcRenderer.invoke('window:close'),
 });

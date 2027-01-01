@@ -268,6 +268,117 @@ function generateConservativeOfflineMask(
   return out.toDataURL('image/png');
 }
 
+let cachedRembgStatus: boolean | null = null;
+let cachedWebGpuOk: boolean | null = null;
+let cachedImglyMod: typeof import('@imgly/background-removal') | null = null;
+
+async function isRembgBackendAvailable(): Promise<boolean> {
+  if (cachedRembgStatus !== null) return cachedRembgStatus;
+  try {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch('/api/remove-bg/status', { signal: controller.signal });
+    clearTimeout(t);
+    if (!res.ok) {
+      cachedRembgStatus = false;
+      return false;
+    }
+    const json = (await res.json()) as { available?: boolean };
+    cachedRembgStatus = Boolean(json.available);
+    return cachedRembgStatus;
+  } catch {
+    cachedRembgStatus = false;
+    return false;
+  }
+}
+
+async function hasFastWebGpu(): Promise<boolean> {
+  if (cachedWebGpuOk !== null) return cachedWebGpuOk;
+  try {
+    const nav = navigator as Navigator & {
+      gpu?: { requestAdapter?: () => Promise<unknown | null> };
+    };
+    if (!nav.gpu || typeof nav.gpu.requestAdapter !== 'function') {
+      cachedWebGpuOk = false;
+      return false;
+    }
+    const adapter = await Promise.race([
+      nav.gpu.requestAdapter(),
+      new Promise<null>((r) => setTimeout(() => r(null), 600)),
+    ]);
+    cachedWebGpuOk = Boolean(adapter);
+    return cachedWebGpuOk;
+  } catch {
+    cachedWebGpuOk = false;
+    return false;
+  }
+}
+
+async function getImglyModule(): Promise<typeof import('@imgly/background-removal')> {
+  if (cachedImglyMod) return cachedImglyMod;
+  cachedImglyMod = await import('@imgly/background-removal');
+  return cachedImglyMod;
+}
+
+/**
+ * Lightly warms up the backend availability check and JS chunk (zero model download)
+ * so clicking a BG color swatch starts segmentation instantaneously.
+ */
+export function preloadPassportBgEngine(): void {
+  void isRembgBackendAvailable();
+  void hasFastWebGpu();
+  void getImglyModule().catch(() => {});
+}
+
+/**
+ * Converts a grayscale mask image into a reusable alpha-channel canvas with optional
+ * instant feather (blur px) and edge shift/choke (-10..+10) for razor-sharp passport hairlines.
+ */
+export function buildRefinedAlphaMaskCanvas(
+  maskImg: HTMLImageElement,
+  targetW: number,
+  targetH: number,
+  edgeFeather = 0,
+  edgeShift = 0
+): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, Math.round(targetW));
+  c.height = Math.max(2, Math.round(targetH));
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  if (edgeFeather > 0.05) {
+    ctx.filter = `blur(${edgeFeather.toFixed(1)}px)`;
+  }
+  ctx.drawImage(maskImg, 0, 0, c.width, c.height);
+  ctx.filter = 'none';
+
+  const id = ctx.getImageData(0, 0, c.width, c.height);
+  const d = id.data;
+  // Positive edgeShift expands slightly (recovers wispy hair), negative tightens/chokes halo
+  const bias = edgeShift * 0.028;
+  for (let i = 0; i < d.length; i += 4) {
+    let t = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+    if (bias !== 0) {
+      t = Math.max(0, Math.min(1, (t - 0.5) * 1.12 + 0.5 + bias));
+    }
+    let a: number;
+    if (t < 0.02) {
+      a = 0;
+    } else if (t > 0.96) {
+      a = 255;
+    } else {
+      a = Math.round(t * t * (3 - 2 * t) * 255);
+    }
+    d[i] = 255;
+    d[i + 1] = 255;
+    d[i + 2] = 255;
+    d[i + 3] = a;
+  }
+  ctx.putImageData(id, 0, 0);
+  return c;
+}
+
 /**
  * Generates an 8-bit grayscale non-destructive Layer Mask matching the layer's exact native dimensions.
  */
@@ -276,9 +387,13 @@ export async function runAutoRemoveBgMask(
   options?: {
     tolerance?: number;
     feather?: number;
-    onProgress?: (msg: string) => void;
+    fastMode?: boolean;
+    maxInferenceDim?: number;
+    onProgress?: (msg: string, pct?: number) => void;
   }
 ): Promise<BgRemovalMaskResult> {
+  const fastMode = Boolean(options?.fastMode);
+  const maxInfDim = options?.maxInferenceDim ?? (fastMode ? 768 : 1280);
   const img = await loadImg(srcUrl);
   if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0) {
     throw new Error('Could not decode original RGB image pixels for background removal.');
@@ -286,30 +401,52 @@ export async function runAutoRemoveBgMask(
   const natW = img.naturalWidth;
   const natH = img.naturalHeight;
 
-  // Always pass a clean PNG blob drawn straight from the original unedited RGB pixels
+  // For passport/fast inference, resize down to <= 768-1024 px and encode as compact JPEG (10-30x faster!)
+  const infScale = Math.min(1, maxInfDim / Math.max(natW, natH));
+  const infW = Math.max(16, Math.round(natW * infScale));
+  const infH = Math.max(16, Math.round(natH * infScale));
   const srcCanvas = document.createElement('canvas');
-  srcCanvas.width = natW;
-  srcCanvas.height = natH;
+  srcCanvas.width = infW;
+  srcCanvas.height = infH;
   const sctx = srcCanvas.getContext('2d')!;
-  sctx.drawImage(img, 0, 0, natW, natH);
+  sctx.imageSmoothingEnabled = true;
+  sctx.imageSmoothingQuality = 'high';
+  sctx.drawImage(img, 0, 0, infW, infH);
   const inputBlob = await new Promise<Blob | null>((resolve) =>
-    srcCanvas.toBlob((b) => resolve(b), 'image/png')
+    srcCanvas.toBlob(
+      (b) => resolve(b),
+      fastMode ? 'image/jpeg' : 'image/png',
+      fastMode ? 0.92 : undefined
+    )
   );
   srcCanvas.width = 0;
   srcCanvas.height = 0;
 
-  // 1. Try studio-grade local Python rembg (BiRefNet / ISNet with alpha matting) when available
+  // 1. Try studio-grade local Python rembg ONLY when status probe says it's installed (<2ms skip otherwise!)
   let lastErr = '';
-  if (inputBlob) {
+  const rembgReady = await isRembgBackendAvailable();
+  if (rembgReady && inputBlob) {
     try {
-      options?.onProgress?.('Running studio AI background removal (BiRefNet / rembg)…');
-      const res = await fetch('/api/remove-bg?model=birefnet-general&matting=true', {
+      const model = fastMode ? 'isnet-general-use' : 'birefnet-general';
+      const matting = fastMode ? 'false' : 'true';
+      options?.onProgress?.(
+        fastMode
+          ? 'Removing background (Studio Fast AI)…'
+          : 'Running studio AI background removal (BiRefNet / rembg)…',
+        18
+      );
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), fastMode ? 18000 : 120000);
+      const res = await fetch(`/api/remove-bg?model=${model}&matting=${matting}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'image/png' },
+        headers: { 'Content-Type': inputBlob.type || 'image/jpeg' },
         body: inputBlob,
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
       const ct = res.headers.get('content-type') || '';
       if (res.ok && ct.includes('image/png')) {
+        options?.onProgress?.('Finalizing sharp mask edges…', 90);
         const maskBlob = await res.blob();
         const url = URL.createObjectURL(maskBlob);
         try {
@@ -332,12 +469,15 @@ export async function runAutoRemoveBgMask(
               d[i + 3] = 255;
             }
             mctx.putImageData(md, 0, 0);
+            const dataUrl = mc.toDataURL('image/png');
+            mc.width = 0;
+            mc.height = 0;
             return {
-              maskDataUrl: mc.toDataURL('image/png'),
+              maskDataUrl: dataUrl,
               width: natW,
               height: natH,
               engine: 'python-rembg',
-              detail: 'BiRefNet + Alpha Matting (rembg)',
+              detail: fastMode ? 'ISNet Fast (rembg)' : 'BiRefNet + Alpha Matting (rembg)',
             };
           }
         } finally {
@@ -349,34 +489,58 @@ export async function runAutoRemoveBgMask(
     }
   }
 
-  // 2. Seamless fallback to in-browser ONNX (@imgly/background-removal ISNet)
+  // 2. Ultra-fast in-browser ONNX (@imgly/background-removal) with smart GPU/quantized model selection
   try {
-    options?.onProgress?.('Loading neural subject segmentation (ISNet ONNX)…');
-    const mod = await import('@imgly/background-removal');
+    options?.onProgress?.('Starting Fast AI segmentation…', 10);
+    const [mod, gpuOk] = await Promise.all([getImglyModule(), hasFastWebGpu()]);
     const removeBgFn = mod.removeBackground;
     if (typeof removeBgFn === 'function' && inputBlob) {
-      const configs: Array<{ model: 'isnet' | 'isnet_fp16'; device: 'gpu' | 'cpu' }> = [
-        { model: 'isnet', device: 'gpu' },
-        { model: 'isnet_fp16', device: 'cpu' },
-        { model: 'isnet', device: 'cpu' },
-      ];
+      const configs: Array<{ model: 'isnet_quint8' | 'isnet_fp16' | 'isnet'; device: 'gpu' | 'cpu' }> =
+        fastMode
+          ? gpuOk
+            ? [
+                { model: 'isnet_fp16', device: 'gpu' },
+                { model: 'isnet_quint8', device: 'cpu' },
+              ]
+            : [
+                { model: 'isnet_quint8', device: 'cpu' },
+                { model: 'isnet_fp16', device: 'cpu' },
+              ]
+          : gpuOk
+          ? [
+              { model: 'isnet_fp16', device: 'gpu' },
+              { model: 'isnet_quint8', device: 'cpu' },
+              { model: 'isnet', device: 'cpu' },
+            ]
+          : [
+              { model: 'isnet_quint8', device: 'cpu' },
+              { model: 'isnet_fp16', device: 'cpu' },
+            ];
+
       for (const cfg of configs) {
         try {
           const resultBlob = await removeBgFn(inputBlob, {
             model: cfg.model,
             device: cfg.device,
-            output: { format: 'image/png', quality: 1 },
+            proxyToWorker: true,
+            rescale: true,
+            output: { format: 'image/png', quality: 0.92 },
             progress: (key: string, current: number, total: number) => {
               if (total > 0) {
-                const pct = Math.round((current / total) * 100);
+                const rawPct = Math.round((current / total) * 100);
+                const mappedPct = key.includes('fetch')
+                  ? Math.min(72, Math.round(rawPct * 0.7))
+                  : Math.min(95, 72 + Math.round(rawPct * 0.23));
                 options?.onProgress?.(
-                  `AI BG Removal (${cfg.model}/${cfg.device}): ${
-                    key.includes('fetch') ? 'downloading model' : 'segmenting'
-                  } ${pct}%`
+                  key.includes('fetch')
+                    ? `Preparing Fast AI model (${rawPct}%)…`
+                    : `Removing background (${rawPct}%)…`,
+                  mappedPct
                 );
               }
             },
           });
+          options?.onProgress?.('Polishing subject edge…', 96);
           const maskDataUrl = await extractGrayscaleMaskFromRgba(resultBlob, natW, natH);
           return {
             maskDataUrl,
@@ -396,7 +560,7 @@ export async function runAutoRemoveBgMask(
     console.warn('AI BG removal module failed:', err);
   }
 
-  options?.onProgress?.('AI model unavailable offline — applying conservative edge mask…');
+  options?.onProgress?.('AI model unavailable offline — applying fast edge mask…', 92);
   const fallbackMask = generateConservativeOfflineMask(
     img,
     options?.tolerance ?? 26,

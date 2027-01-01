@@ -21,11 +21,21 @@ import {
   buildSmartAlbumPlan,
   buildSpecFromSize,
   classifyAutoPhoto,
+  clearAutoLayoutCache,
+  countPortraitCapableAutoLayouts,
+  createAutoLayoutCache,
+  extractPlacedPhotoIdsFromSheet,
+  formatRapidSheetName,
   getAvailableSideLayouts,
   materializeSheetFromPlan,
+  preindexAutoLayoutsForPlans,
   summarizeSidePhotos,
 } from '../utils/autoAlbumPlanner';
-import { buildSheetJpgBytes, buildSheetPsdBuffer } from '../utils/psdEngine';
+import {
+  buildSheetJpgBytes,
+  buildSheetPsdBuffer,
+  clearImageDecodeCache,
+} from '../utils/psdEngine';
 
 interface AutoAlbumModalProps {
   open: boolean;
@@ -127,6 +137,10 @@ export const AutoAlbumModal: React.FC<AutoAlbumModalProps> = ({
     () => getAvailableSideLayouts(loadedLayouts),
     [loadedLayouts]
   );
+  const portraitLayoutCount = useMemo(
+    () => countPortraitCapableAutoLayouts(loadedLayouts),
+    [loadedLayouts]
+  );
 
   if (!open) return null;
 
@@ -213,59 +227,76 @@ export const AutoAlbumModal: React.FC<AutoAlbumModalProps> = ({
     const shouldElectronWrite = isElectronSave && Boolean(effectiveOutputDir);
     const shouldWebZip = !shouldElectronWrite && downloadZipInWeb;
     const zip = shouldWebZip ? new JSZip() : null;
+    const autoLayoutCache = createAutoLayoutCache();
 
     try {
+      // Pre-index all referenced autoLayouts PSD templates ONCE before the sheet loop starts
+      if (loadedLayouts.length > 0) {
+        setGenProgress({
+          done: 0,
+          total: targetPlans.length,
+          label: 'Caching Auto Layout PSD templates…',
+        });
+        await preindexAutoLayoutsForPlans(targetPlans, loadedLayouts, spec, autoLayoutCache);
+      }
+
       for (let i = 0; i < targetPlans.length; i++) {
         const plan = targetPlans[i];
-        const fileBase = `Sheet_${String(plan.sheetNumber).padStart(2, '0')}`;
+        const fileBase = formatRapidSheetName(plan.sheetNumber);
         setGenProgress({
           done: i,
           total: targetPlans.length,
           label: `Generating ${fileBase} (${i + 1} of ${targetPlans.length})…`,
         });
 
-        const built = await materializeSheetFromPlan(
-          plan,
-          spec,
-          loadedLayouts,
-          effectiveBgPool,
-          clipAsSmartObject
-        );
+        try {
+          const built = await materializeSheetFromPlan(
+            plan,
+            spec,
+            loadedLayouts,
+            effectiveBgPool,
+            clipAsSmartObject,
+            autoLayoutCache
+          );
 
-        // Save PSD into output folder + 250 DPI JPG into output\Jpgs\
-        if (shouldElectronWrite || zip) {
-          setGenProgress({
-            done: i,
-            total: targetPlans.length,
-            label: `Saving ${fileBase}.psd + Jpgs/${fileBase}.jpg (250 DPI)…`,
-          });
-          const psdBuffer = await buildSheetPsdBuffer(built);
-          const jpgBytes = await buildSheetJpgBytes(built, 250, 0.93);
+          // Save PSD into output folder + 250 DPI JPG into output\Jpgs\
+          if (shouldElectronWrite || zip) {
+            setGenProgress({
+              done: i,
+              total: targetPlans.length,
+              label: `Saving ${fileBase}.psd + Jpgs/${fileBase}.jpg (250 DPI)…`,
+            });
+            const psdBuffer = await buildSheetPsdBuffer(built);
+            const jpgBytes = await buildSheetJpgBytes(built, 250, 0.93);
 
-          if (shouldElectronWrite && window.rapidElectron?.saveBinary) {
-            const psdPath = joinPath(effectiveOutputDir, `${fileBase}.psd`);
-            const jpgPath = joinPath(effectiveJpgsDir, `${fileBase}.jpg`);
-            await window.rapidElectron.saveBinary(psdPath, psdBuffer);
-            await window.rapidElectron.saveBinary(jpgPath, jpgBytes);
-            built.filePath = psdPath;
-            built.savedAt = Date.now();
-            built.isDirty = false;
-          } else if (zip) {
-            zip.file(`Rapid Work/${fileBase}.psd`, psdBuffer);
-            zip.file(`Rapid Work/Jpgs/${fileBase}.jpg`, jpgBytes);
-            built.savedAt = Date.now();
-            built.isDirty = false;
+            if (shouldElectronWrite && window.rapidElectron?.saveBinary) {
+              const psdPath = joinPath(effectiveOutputDir, `${fileBase}.psd`);
+              const jpgPath = joinPath(effectiveJpgsDir, `${fileBase}.jpg`);
+              await window.rapidElectron.saveBinary(psdPath, psdBuffer);
+              await window.rapidElectron.saveBinary(jpgPath, jpgBytes);
+              built.filePath = psdPath;
+              built.savedAt = Date.now();
+              built.isDirty = false;
+            } else if (zip) {
+              zip.file(`Rapid Work/${fileBase}.psd`, psdBuffer);
+              zip.file(`Rapid Work/Jpgs/${fileBase}.jpg`, jpgBytes);
+              built.savedAt = Date.now();
+              built.isDirty = false;
+            }
           }
+
+          created.push(built);
+          for (const pid of extractPlacedPhotoIdsFromSheet(built)) usedIds.add(pid);
+        } catch (sheetErr) {
+          console.error(`[AutoAlbum] Failed generating ${fileBase}:`, sheetErr);
         }
 
-        created.push(built);
-        for (const p of plan.left.photos) usedIds.add(p.id);
-        for (const p of plan.right.photos) usedIds.add(p.id);
         setGenProgress({
           done: i + 1,
           total: targetPlans.length,
           label: `Completed ${i + 1} of ${targetPlans.length}`,
         });
+        // Yield cleanly to main thread so Chromium can flush GPU textures & keep RAM flat
         await new Promise<void>((r) => setTimeout(r, 0));
       }
 
@@ -290,10 +321,14 @@ export const AutoAlbumModal: React.FC<AutoAlbumModalProps> = ({
         ? 'RapidAlbum_Sheets.zip'
         : null;
 
-      onGeneratedSheets(created, Array.from(usedIds), savedDir);
+      if (created.length > 0) {
+        onGeneratedSheets(created, Array.from(usedIds), savedDir);
+      }
       setStep('setup');
       onClose();
     } finally {
+      clearAutoLayoutCache(autoLayoutCache);
+      clearImageDecodeCache();
       setIsGenerating(false);
     }
   };
@@ -409,15 +444,17 @@ export const AutoAlbumModal: React.FC<AutoAlbumModalProps> = ({
             onChange={(e) => handleChangeSideLayout(plan.id, side, e.target.value)}
             className="text-[10.5px] bg-[#1e1e24] border border-white/15 rounded px-2 py-1 text-zinc-200 focus:outline-none focus:border-[#E5A93C] max-w-[205px]"
           >
-            <optgroup label="Layout Builder (No 2 / 3 / 6)">
-              {layoutOptions
-                .filter((o) => o.kind === 'builder')
-                .map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-            </optgroup>
+            {!sidePlan.photos.some((p) => classifyAutoPhoto(p) === 'portrait') && (
+              <optgroup label="Layout Builder (Landscape Only — No 2 / 3)">
+                {layoutOptions
+                  .filter((o) => o.kind === 'builder')
+                  .map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
             {layoutOptions.some((o) => o.kind === 'loaded') && (
               <optgroup label="Auto Layouts">
                 {layoutOptions
@@ -801,15 +838,22 @@ export const AutoAlbumModal: React.FC<AutoAlbumModalProps> = ({
               </label>
             </div>
 
-            <div className="text-[10.5px] text-zinc-400 bg-white/5 rounded-lg px-3 py-2 border border-white/8">
-              Using <strong className="text-zinc-200">Builder presets 1, 4, 5, 7, 8, 9</strong> (2, 3, 6 excluded)
-              {loadedLayouts.length > 0 && (
-                <>
-                  {' '}
-                  + <strong className="text-zinc-200">{loadedLayouts.length} Auto Layouts</strong> (random mix)
-                </>
+            <div className="text-[10.5px] text-zinc-400 bg-white/5 rounded-lg px-3 py-2 border border-white/8 space-y-1">
+              <div>
+                Using <strong className="text-zinc-200">Landscape-only Builder presets 1, 4, 5, 6, 7, 8, 9</strong> (2, 3 excluded)
+                {loadedLayouts.length > 0 && (
+                  <>
+                    {' '}
+                    + <strong className="text-zinc-200">{loadedLayouts.length} Auto Layouts</strong>
+                  </>
+                )}
+                . Output named <strong className="text-zinc-200 font-mono-tabular">RS_01, RS_02…</strong> Avg ~<strong className="text-zinc-200">{(stats.total / Math.max(1, sheetCount)).toFixed(1)}</strong> photos/sheet.
+              </div>
+              {stats.portrait > 0 && portraitLayoutCount === 0 && (
+                <div className="text-amber-300 font-medium">
+                  Note: {stats.portrait} Portrait photo(s) detected, but no Auto Layout PSD with RAPID_CLIP_BOX_V (2+ portrait slots) is loaded. Load an Auto Layouts folder so portrait photos are never placed into landscape boxes.
+                </div>
               )}
-              . Avg ~<strong className="text-zinc-200">{(stats.total / Math.max(1, sheetCount)).toFixed(1)}</strong> photos/sheet.
             </div>
           </div>
         ) : (

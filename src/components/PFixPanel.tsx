@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ClipboardCopy,
   ClipboardPaste,
   Eraser,
   Layers,
+  Loader2,
   Minus,
   Plus,
   Redo2,
@@ -14,6 +15,7 @@ import {
   Upload,
   Wand2,
 } from 'lucide-react';
+import { preloadPassportBgEngine } from '../utils/bgRemoval';
 import {
   PFIX_COLOR_GRADINGS,
   PFIX_PHOTO_EFFECTS,
@@ -86,6 +88,12 @@ const PFixPanelInner: React.FC<PFixPanelProps> = ({
   const [mode, setMode] = useState<'correction' | 'retouch' | 'bg' | 'skin'>('correction');
   const [skinSettings, setSkinSettings] = useState<SkinFixSettings>(DEFAULT_SKIN_FIX);
   const lutInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (mode === 'bg') {
+      preloadPassportBgEngine();
+    }
+  }, [mode]);
 
   const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
@@ -802,12 +810,23 @@ const PFixPanelInner: React.FC<PFixPanelProps> = ({
         <div className="flex-1 min-h-0 px-4 py-3 flex items-center gap-4 flex-wrap overflow-y-auto">
           <button
             type="button"
-            disabled={disabled}
+            disabled={disabled || isBusy}
             onClick={() => onApplyPatch((p) => ({ ...p, bgRemoved: true }), 'Auto Remove BG')}
-            className="flex items-center gap-2 px-4 py-2 rounded bg-[#E5A93C] hover:bg-[#f0b951] text-[#0D0D0F] text-xs font-bold disabled:opacity-35"
+            className="flex items-center gap-2 px-4 py-2 rounded bg-[#E5A93C] hover:bg-[#f0b951] text-[#0D0D0F] text-xs font-bold disabled:opacity-45"
           >
-            <Scissors className="w-4 h-4" />
-            Auto Remove BG
+            {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Scissors className="w-4 h-4" />}
+            {isBusy ? 'Removing BG…' : 'Auto Remove BG'}
+          </button>
+
+          <button
+            type="button"
+            disabled={disabled || isBusy}
+            onClick={() => onApplyPatch((p) => ({ ...p, bgRemoved: true }), 'Auto Remove BG (HD)')}
+            title="Re-run at higher 1280px resolution for intricate hair or bridal dupatta edges"
+            className="flex items-center gap-1.5 px-3 py-2 rounded bg-[#202026] hover:bg-white/15 border border-white/15 text-[#E5A93C] text-[11px] font-semibold disabled:opacity-35"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            HD Re-Cut
           </button>
 
           <div className="flex items-center gap-2 bg-[#1a1a20] border border-white/10 rounded px-3 py-1.5 text-[11px]">

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowDownToLine,
@@ -18,6 +18,7 @@ import {
   Maximize2,
   Paperclip,
   RotateCw,
+  Shapes,
   Tag,
   Trash2,
   Unlock,
@@ -51,6 +52,7 @@ export type ContextMenuAction =
   | 'rename_clip_h'
   | 'rename_clip_v'
   | 'swap_two'
+  | 're_mask'
   | 'duplicate'
   | 'delete';
 
@@ -91,6 +93,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onSetLabelColor,
   onAction,
 }) => {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [clampedPos, setClampedPos] = useState<{ left: number; top: number }>({
+    left: x,
+    top: y,
+  });
+
   useEffect(() => {
     if (!visible) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -100,21 +108,47 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     return () => window.removeEventListener('keydown', handleKey);
   }, [visible, onClose]);
 
+  useLayoutEffect(() => {
+    if (!visible || !layer || !menuRef.current) return;
+    const margin = 12;
+    const rect = menuRef.current.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    // Horizontal flip & clamp
+    let nextLeft = x;
+    if (x + rect.width > vw - margin) {
+      nextLeft = Math.max(margin, x - rect.width);
+    }
+    nextLeft = Math.max(margin, Math.min(nextLeft, vw - rect.width - margin));
+
+    // Vertical flip & clamp
+    let nextTop = y;
+    if (y + rect.height > vh - margin) {
+      nextTop = Math.max(margin, y - rect.height);
+    }
+    if (nextTop + rect.height > vh - margin) {
+      nextTop = Math.max(margin, vh - rect.height - margin);
+    }
+
+    setClampedPos((prev) =>
+      prev.left === nextLeft && prev.top === nextTop ? prev : { left: nextLeft, top: nextTop }
+    );
+  }, [visible, layer, x, y, stackedLayers.length, canSwapTwo, hasCopiedStyle, selectedCount]);
+
   if (!visible || !layer) return null;
 
   const isBg = layer.type === 'background';
   const isClipBox = layer.type === 'clip_box';
+  const isClippedImage = (isClipBox && Boolean(layer.clippedPhoto)) || Boolean(layer.isClippingMask && layer.type === 'image');
   const canRound = layer.type === 'clip_box' || layer.type === 'image' || selectedCount > 1;
-
-  const menuX = Math.max(8, Math.min(x, window.innerWidth - 268));
-  const menuY = Math.max(8, Math.min(y, window.innerHeight - 460));
 
   const itemClass =
     'w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-zinc-200 hover:bg-[#E5A93C] hover:text-[#0D0D0F] disabled:opacity-35 disabled:pointer-events-none transition-colors';
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[99980]"
+      className="fixed inset-0 z-[99990]"
       onMouseDown={onClose}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -122,11 +156,19 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       }}
     >
       <div
-        style={{ position: 'fixed', left: menuX, top: menuY, zIndex: 99981 }}
+        ref={menuRef}
+        style={{
+          position: 'fixed',
+          left: clampedPos.left,
+          top: clampedPos.top,
+          maxHeight: 'calc(100vh - 24px)',
+          overflowY: 'auto',
+          zIndex: 99991,
+        }}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.preventDefault()}
-        className="fixed w-64 py-1.5 bg-[#1F1F24] border border-white/15 rounded-md shadow-[0_16px_42px_rgba(0,0,0,0.82)] max-h-[86vh] overflow-y-auto"
+        className="fixed w-64 py-1.5 bg-[#1F1F24] border border-white/15 rounded-md shadow-[0_16px_42px_rgba(0,0,0,0.82)]"
       >
         {/* Dynamic SWAP option when 2 image / clip_box layers are selected! */}
         {canSwapTwo && (
@@ -140,6 +182,22 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
               Swap Two Selected Images
+            </button>
+          </div>
+        )}
+
+        {/* Re-Mask floating popup option on already-clipped images */}
+        {isClippedImage && (
+          <div className="border-b border-white/10 pb-1 mb-1">
+            <button
+              className="w-full flex items-center gap-2.5 px-3 py-1.5 text-left text-xs font-semibold text-emerald-300 bg-emerald-500/10 hover:bg-[#E5A93C] hover:text-[#0D0D0F] transition-colors"
+              onClick={() => {
+                onAction('re_mask');
+                onClose();
+              }}
+            >
+              <Shapes className="w-3.5 h-3.5" />
+              Re-Mask…
             </button>
           </div>
         )}

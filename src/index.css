@@ -38,6 +38,24 @@
     color: var(--t-text);
   }
 
+  /* Photoshop Mode true per-pixel transparency across all root layers */
+  html.photoshop-mode-active,
+  body.photoshop-mode-active,
+  html.photoshop-mode-active #root,
+  body.photoshop-mode-active #root,
+  .photoshop-mode-transparent-shell {
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+  }
+
+  .electron-drag {
+    -webkit-app-region: drag;
+  }
+  .electron-no-drag {
+    -webkit-app-region: no-drag;
+  }
+
   /* Custom studio scrollbars */
   ::-webkit-scrollbar {
     width: 7px;

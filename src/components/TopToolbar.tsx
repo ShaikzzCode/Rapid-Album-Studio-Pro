@@ -20,6 +20,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  Square,
   Trash2,
   Undo2,
   X,
@@ -88,6 +89,7 @@ interface TopToolbarProps {
   onOpenAutoAlbum?: () => void;
   onSharePreview?: () => void;
   isSharingPreview?: boolean;
+  justCopiedShare?: boolean;
   onOpenMobileController?: () => void;
   onGoHome?: () => void;
   onRequestExitApp?: () => void;
@@ -119,9 +121,14 @@ interface TopToolbarProps {
   onSelectSubject?: () => void;
   shapeOptions?: ShapeToolOptions;
   onChangeShapeOptions?: (patch: Partial<ShapeToolOptions>) => void;
+  photoshopMode?: boolean;
+  onExitPhotoshopMode?: () => void;
+  rapidWorkPsds?: Array<{ name: string; path: string; size?: number; mtime?: number }>;
+  onOpenRapidWorkPsdInPhotoshop?: (psdPath: string, name: string) => void;
+  onRefreshRapidWorkPsds?: () => void;
 }
 
-export const TopToolbar: React.FC<TopToolbarProps> = ({
+export const TopToolbar: React.FC<TopToolbarProps> = React.memo(({
   spec,
   tool,
   brushSettings,
@@ -175,6 +182,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenAutoAlbum,
   onSharePreview,
   isSharingPreview = false,
+  justCopiedShare = false,
   onOpenMobileController,
   onGoHome,
   onRequestExitApp,
@@ -200,6 +208,11 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     starIndent: 0,
   },
   onChangeShapeOptions,
+  photoshopMode = false,
+  onExitPhotoshopMode,
+  rapidWorkPsds = [],
+  onOpenRapidWorkPsdInPhotoshop,
+  onRefreshRapidWorkPsds,
 }) => {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [activeCaptionCat, setActiveCaptionCat] = useState<string>('custom');
@@ -263,9 +276,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
   return (
     <header className="relative shrink-0 bg-[#18181B] border-b border-white/10 select-none z-[600]">
-      {/* Row 1: Classic Photoshop Menu Bar */}
-      <div className="relative z-20 h-8 flex items-center justify-between px-3 border-b border-white/8 bg-[#141417]">
-        <div className="flex items-center gap-1 relative">
+      {/* Row 1: Classic Photoshop Menu Bar (draggable in frameless Electron mode) */}
+      <div className="electron-drag relative z-20 h-8 flex items-center justify-between px-3 border-b border-white/8 bg-[#141417]">
+        <div className="electron-no-drag flex items-center gap-1 relative">
           <span className="text-[12px] font-semibold text-white tracking-tight mr-2 whitespace-nowrap">
             RapidAlbum Studio
           </span>
@@ -570,16 +583,95 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             )}
           </div>
 
-          {/* Share Button (right next to Captions — copies 120-DPI preview to clipboard for WhatsApp/browser paste) */}
+          {/* Relocated [N/100] Rapid Work PSD dropdown + Ps Mode status badge + Exit button */}
+          {photoshopMode && (
+            <>
+              <span className="ml-0.5 px-2 py-0.5 text-[10.5px] font-bold rounded-full bg-[#001E36] border border-[#31A8FF]/70 text-[#31A8FF] flex items-center gap-1 whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#31A8FF]" />
+                Ps Mode: ON
+              </span>
+              <div className="relative ml-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = openMenu === 'ps-rapid-work' ? null : 'ps-rapid-work';
+                    setOpenMenu(next);
+                    if (next === 'ps-rapid-work') onRefreshRapidWorkPsds?.();
+                  }}
+                  title="Open Rapid Work PSD directly in Adobe Photoshop 2025"
+                  className={`px-2 py-0.5 text-[11px] font-mono-tabular rounded border transition-colors ${
+                    openMenu === 'ps-rapid-work'
+                      ? 'bg-[#31A8FF]/20 border-[#31A8FF]/60 text-[#31A8FF]'
+                      : 'bg-[#001E36]/80 border-[#31A8FF]/40 text-[#7dd3fc] hover:bg-[#31A8FF]/20'
+                  }`}
+                >
+                  [{rapidWorkPsds.length}/100] PSDs
+                </button>
+                {openMenu === 'ps-rapid-work' && (
+                  <div className="absolute left-0 top-full mt-1 z-[630] w-72 max-h-80 overflow-y-auto bg-[#1b1c22] border border-[#31A8FF]/40 rounded-md shadow-2xl py-1">
+                    <div className="px-3 py-1.5 border-b border-white/10 flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-400">
+                      <span>Rapid Work PSDs</span>
+                      <button
+                        type="button"
+                        onClick={() => onRefreshRapidWorkPsds?.()}
+                        className="text-[#31A8FF] hover:underline"
+                      >
+                        Refresh
+                      </button>
+                    </div>
+                    {rapidWorkPsds.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-[11px] text-zinc-500">
+                        No PSDs found in Rapid Work folder.
+                      </div>
+                    ) : (
+                      rapidWorkPsds.map((f) => (
+                        <button
+                          key={f.path}
+                          type="button"
+                          onClick={() => {
+                            onOpenRapidWorkPsdInPhotoshop?.(f.path, f.name);
+                            setOpenMenu(null);
+                          }}
+                          className="w-full px-3 py-1.5 text-left text-[11px] text-zinc-200 hover:bg-[#31A8FF]/20 hover:text-white flex items-center justify-between gap-2"
+                        >
+                          <span className="truncate font-mono">{f.name}</span>
+                          <span className="text-[9.5px] text-zinc-500 shrink-0">
+                            Open in Ps
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+              {onExitPhotoshopMode && (
+                <button
+                  type="button"
+                  onClick={onExitPhotoshopMode}
+                  className="ml-1 px-2.5 py-0.5 text-[11px] font-semibold rounded border border-rose-500/50 bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 flex items-center gap-1 transition-colors"
+                  title="Exit Photoshop Mode and restore standalone RapidAlbum Studio"
+                >
+                  <X className="w-3 h-3" />
+                  Exit Photoshop Mode
+                </button>
+              )}
+            </>
+          )}
+
+          {/* Share Button (always visible — copies 120-DPI preview to clipboard for WhatsApp/browser paste) */}
           <button
             type="button"
             disabled={!hasActiveDoc || isSharingPreview}
             onClick={() => onSharePreview?.()}
             title="Copy 120 DPI preview to clipboard — ready to paste (Ctrl+V) in WhatsApp or browser"
-            className="ml-0.5 flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border border-emerald-500/35 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/22 disabled:opacity-40 transition-colors whitespace-nowrap"
+            className={`ml-0.5 flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border transition-colors whitespace-nowrap disabled:opacity-40 ${
+              justCopiedShare
+                ? 'border-emerald-400/70 bg-emerald-500/30 text-emerald-100'
+                : 'border-emerald-500/35 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/22'
+            }`}
           >
-            <Share2 className="w-3 h-3" />
-            <span>{isSharingPreview ? 'Copying…' : 'Share'}</span>
+            {justCopiedShare ? <Check className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}
+            <span>{isSharingPreview ? 'Copying…' : justCopiedShare ? 'Copied!' : 'Share'}</span>
           </button>
 
           {onOpenMobileController && (
@@ -596,7 +688,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         </div>
 
         {/* Right summary & Exports */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="electron-no-drag flex items-center gap-2 shrink-0">
           <button
             onClick={onOpenSheetSize}
             title="Click to change Sheet Size & DPI (Ctrl+Alt+I)"
@@ -643,6 +735,35 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             <Settings className="w-3.5 h-3.5 text-[#E5A93C]" />
             <span>Settings</span>
           </button>
+
+          {Boolean(window.rapidElectron?.isElectron) && (
+            <div className="flex items-center gap-0.5 pl-1.5 ml-0.5 border-l border-white/10">
+              <button
+                type="button"
+                onClick={() => void window.rapidElectron?.minimizeWindow?.()}
+                title="Minimize"
+                className="w-7 h-6 rounded flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+              >
+                <Minus className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void window.rapidElectron?.toggleMaximizeWindow?.()}
+                title="Maximize / Restore"
+                className="w-7 h-6 rounded flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+              >
+                <Square className="w-2.5 h-2.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void window.rapidElectron?.closeWindow?.()}
+                title="Close"
+                className="w-7 h-6 rounded flex items-center justify-center text-zinc-400 hover:text-white hover:bg-rose-600/85 transition-colors"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1344,4 +1465,5 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       </div>
     </header>
   );
-};
+});
+TopToolbar.displayName = 'TopToolbar';

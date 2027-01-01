@@ -22,7 +22,7 @@ interface TemplatePanelProps {
   onDropPsdFiles: (files: File[]) => void;
   onDropLayoutFiles: (files: File[]) => void;
   onSelectTemplate: (template: PsdTemplateItem) => void;
-  onInsertLayout: (layout: PsdTemplateItem) => void;
+  onInsertLayout: (layout: PsdTemplateItem, autoClip?: boolean) => void;
   canvasSelectionMatch?: {
     side: 'left' | 'right' | 'center';
     count: number;
@@ -31,7 +31,9 @@ interface TemplatePanelProps {
     big: number;
     label: string;
   } | null;
-  onSwapLayoutOnSelectedSide?: (layout: PsdTemplateItem) => void;
+  onSwapLayoutOnSelectedSide?: (layout: PsdTemplateItem, autoClip?: boolean) => void;
+  autoClip?: boolean;
+  onChangeAutoClip?: (value: boolean) => void;
 }
 
 function dedupeByName(items: PsdTemplateItem[]): PsdTemplateItem[] {
@@ -135,10 +137,18 @@ const TemplatePanelInner: React.FC<TemplatePanelProps> = ({
   onInsertLayout,
   canvasSelectionMatch,
   onSwapLayoutOnSelectedSide,
+  autoClip: controlledAutoClip,
+  onChangeAutoClip,
 }) => {
   const [panelTab, setPanelTab] = useState<'templates' | 'layouts'>('templates');
   const [filterMode, setFilterMode] = useState<'match' | 'all'>('match');
   const [autoDetectLayouts, setAutoDetectLayouts] = useState<boolean>(true);
+  const [localAutoClipLayouts, setLocalAutoClipLayouts] = useState<boolean>(true);
+  const autoClipLayouts = controlledAutoClip !== undefined ? controlledAutoClip : localAutoClipLayouts;
+  const setAutoClipLayouts = (next: boolean) => {
+    setLocalAutoClipLayouts(next);
+    onChangeAutoClip?.(next);
+  };
   const [isDragOver, setIsDragOver] = useState(false);
   const totalSelected = selectedPortraitCount + selectedLandscapeCount;
 
@@ -427,18 +437,32 @@ const TemplatePanelInner: React.FC<TemplatePanelProps> = ({
                 </label>
               ))}
             </div>
-            <label
-              className="flex items-center gap-1 cursor-pointer select-none whitespace-nowrap text-[#E5A93C]"
-              title="Automatically show only layouts matching the selected Portrait & Landscape photo counts"
-            >
-              <input
-                type="checkbox"
-                checked={autoDetectLayouts}
-                onChange={(e) => setAutoDetectLayouts(e.target.checked)}
-                className="accent-[#E5A93C] w-3 h-3 rounded-sm"
-              />
-              <span>Auto Detect</span>
-            </label>
+            <div className="flex items-center gap-2.5">
+              <label
+                className="flex items-center gap-1 cursor-pointer select-none whitespace-nowrap text-[#E5A93C]"
+                title="Automatically show only layouts matching the selected Portrait & Landscape photo counts"
+              >
+                <input
+                  type="checkbox"
+                  checked={autoDetectLayouts}
+                  onChange={(e) => setAutoDetectLayouts(e.target.checked)}
+                  className="accent-[#E5A93C] w-3 h-3 rounded-sm"
+                />
+                <span>Auto Detect</span>
+              </label>
+              <label
+                className="flex items-center gap-1 cursor-pointer select-none whitespace-nowrap text-emerald-300"
+                title="When checked, clicking a layout auto-clips selected images into its boxes. Uncheck to insert an empty layout."
+              >
+                <input
+                  type="checkbox"
+                  checked={autoClipLayouts}
+                  onChange={(e) => setAutoClipLayouts(e.target.checked)}
+                  className="accent-emerald-400 w-3 h-3 rounded-sm"
+                />
+                <span>Auto Clip</span>
+              </label>
+            </div>
           </div>
         </div>
       )}
@@ -528,9 +552,9 @@ const TemplatePanelInner: React.FC<TemplatePanelProps> = ({
               const isMatched = matchedLayoutIds.has(layout.id);
               const handleClick = () => {
                 if (canvasSelectionMatch && onSwapLayoutOnSelectedSide) {
-                  onSwapLayoutOnSelectedSide(layout);
+                  onSwapLayoutOnSelectedSide(layout, autoClipLayouts);
                 } else {
-                  onInsertLayout(layout);
+                  onInsertLayout(layout, autoClipLayouts);
                 }
               };
               return renderThumbCard(

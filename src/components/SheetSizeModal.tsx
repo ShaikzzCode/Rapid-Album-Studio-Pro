@@ -18,6 +18,7 @@ interface SheetSizeModalProps {
   defaultNewWidth?: number;
   defaultNewHeight?: number;
   defaultNewDpi?: number;
+  defaultTitle?: string;
 }
 
 export const SheetSizeModal: React.FC<SheetSizeModalProps> = ({
@@ -30,8 +31,9 @@ export const SheetSizeModal: React.FC<SheetSizeModalProps> = ({
   defaultNewWidth,
   defaultNewHeight,
   defaultNewDpi,
+  defaultTitle,
 }) => {
-  const [title, setTitle] = useState('Untitled-1');
+  const [title, setTitle] = useState(defaultTitle || 'Untitled-1');
   const [widthIn, setWidthIn] = useState(spec.widthInches);
   const [heightIn, setHeightIn] = useState(spec.heightInches);
   const [dpi, setDpi] = useState(spec.dpi);
@@ -48,7 +50,7 @@ export const SheetSizeModal: React.FC<SheetSizeModalProps> = ({
   useEffect(() => {
     if (open) {
       if (mode === 'new') {
-        setTitle('Untitled-1');
+        setTitle(defaultTitle || 'Untitled-1');
         setWidthIn(defaultNewWidth && defaultNewWidth > 0 ? defaultNewWidth : 36);
         setHeightIn(defaultNewHeight && defaultNewHeight > 0 ? defaultNewHeight : 12);
         setDpi(defaultNewDpi && defaultNewDpi >= 72 ? defaultNewDpi : 250);

@@ -72,6 +72,7 @@ export const WorkRecordsModal: React.FC<WorkRecordsModalProps> = ({ open, onClos
     return records.filter((rec) => {
       if ((rec.sheetName || '').toLowerCase().includes(q)) return true;
       if ((rec.loadedFolderName || '').toLowerCase().includes(q)) return true;
+      if ((rec.filePath || '').toLowerCase().includes(q)) return true;
       if ((rec.date || '').toLowerCase().includes(q)) return true;
       if ((rec.monthLabel || '').toLowerCase().includes(q)) return true;
       if ((rec.recordFile || '').toLowerCase().includes(q)) return true;

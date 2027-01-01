@@ -1147,6 +1147,12 @@ export async function loadPsdTemplateToLayers(
   return { layers, guides };
 }
 
+export interface PreindexedLayoutEntry {
+  buffer: ArrayBuffer;
+  psd: Psd;
+  rawEntries: Array<{ layer: Layer; key: string; groupPath: string[] }>;
+}
+
 /**
  * Photoshop-style "Convert to Layers" for half-sheet Layout PSDs!
  * Positions all layers of the layout PSD centered on the Left Half, Right Half, or full Center.
@@ -1156,28 +1162,55 @@ export async function loadLayoutPsdAsLayers(
   targetW: number,
   targetH: number,
   placement: LayoutPlacement,
-  customZoneRect?: { x: number; y: number; width: number; height: number }
+  customZoneRect?: { x: number; y: number; width: number; height: number },
+  preindexedCache?: Map<string, PreindexedLayoutEntry>
 ): Promise<AlbumLayer[]> {
+  const stableSourceId = `layout-src-${layout.id}`;
+  let cachedEntry = preindexedCache?.get(layout.id);
   let buffer: ArrayBuffer;
-  if (layout.source === 'server' && layout.fileUrl) {
-    const res = await fetch(layout.fileUrl);
-    buffer = await res.arrayBuffer();
+  let psd: Psd;
+  let rawEntries: Array<{ layer: Layer; key: string; groupPath: string[] }>;
+
+  if (cachedEntry) {
+    buffer = cachedEntry.buffer;
+    psd = cachedEntry.psd;
+    rawEntries = cachedEntry.rawEntries;
+    if (!originalPsdBufferCache.has(stableSourceId)) {
+      originalPsdBufferCache.set(stableSourceId, buffer);
+    }
   } else {
-    const file = layout.file ?? (await layout.handle?.getFile());
-    if (!file) return [];
-    buffer = await file.arrayBuffer();
+    if (originalPsdBufferCache.has(stableSourceId)) {
+      buffer = originalPsdBufferCache.get(stableSourceId)!;
+    } else if (layout.source === 'server' && layout.fileUrl) {
+      const res = await fetch(layout.fileUrl);
+      buffer = await res.arrayBuffer();
+      originalPsdBufferCache.set(stableSourceId, buffer);
+    } else {
+      const file = layout.file ?? (await layout.handle?.getFile());
+      if (!file) return [];
+      buffer = await file.arrayBuffer();
+      originalPsdBufferCache.set(stableSourceId, buffer);
+    }
+
+    psd = readPsd(buffer, {
+      skipLayerImageData: false,
+      skipCompositeImageData: true,
+      skipThumbnail: true,
+      useImageData: false,
+    });
+
+    rawEntries = [];
+    walkLayersWithGroups(psd.children, (layer, key, groupPath) => {
+      rawEntries.push({ layer, key, groupPath });
+    });
+
+    if (preindexedCache) {
+      preindexedCache.set(layout.id, { buffer, psd, rawEntries });
+    }
   }
 
-  // Cache untouched raw buffer so export performs real Photoshop "Convert to Layers" (NO redrawing!)
-  const sourcePsdId = `layout-src-${layout.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  originalPsdBufferCache.set(sourcePsdId, buffer.slice(0));
-
-  const psd = readPsd(buffer, {
-    skipLayerImageData: false,
-    skipCompositeImageData: true,
-    skipThumbnail: true,
-    useImageData: false,
-  });
+  // Reuse stable cache key per layout.id so Auto Album never leaks duplicate PSD buffers per sheet!
+  const sourcePsdId = stableSourceId;
 
   const psdW = psd.width || targetW / 2;
   const psdH = psd.height || targetH;
@@ -1197,11 +1230,6 @@ export async function loadLayoutPsdAsLayers(
   const groupLabel = `${layout.name.replace(/\.psd$/i, '')} (${
     placement === 'left' ? 'Left' : placement === 'right' ? 'Right' : 'Center'
   })`;
-
-  const rawEntries: Array<{ layer: Layer; key: string; groupPath: string[] }> = [];
-  walkLayersWithGroups(psd.children, (layer, key, groupPath) => {
-    rawEntries.push({ layer, key, groupPath });
-  });
 
   const out: AlbumLayer[] = [];
   for (const { layer, key, groupPath } of rawEntries) {
@@ -1466,14 +1494,156 @@ export function computeFittedImageRect(
   };
 }
 
+// Bounded LRU decoded image cache so repeated photos/BGs/masks decode only once during batch Auto Album generation
+const MAX_DECODED_IMG_CACHE = 60;
+const decodedImageCache = new Map<string, HTMLImageElement>();
+const inFlightImageLoads = new Map<string, Promise<HTMLImageElement | null>>();
+
+export function clearImageDecodeCache(): void {
+  decodedImageCache.clear();
+  inFlightImageLoads.clear();
+}
+
 function loadImage(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
+  if (!src) return Promise.resolve(null);
+  const canCache = src.length < 4096; // Skip huge inline data URLs from LRU cache
+  if (canCache) {
+    const cached = decodedImageCache.get(src);
+    if (cached && cached.complete && cached.naturalWidth > 0) {
+      // Refresh LRU position
+      decodedImageCache.delete(src);
+      decodedImageCache.set(src, cached);
+      return Promise.resolve(cached);
+    }
+    const inflight = inFlightImageLoads.get(src);
+    if (inflight) return inflight;
+  }
+
+  const p = new Promise<HTMLImageElement | null>((resolve) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
+    if (!src.startsWith('blob:') && !src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => {
+      if (canCache && img.naturalWidth > 0) {
+        decodedImageCache.set(src, img);
+        if (decodedImageCache.size > MAX_DECODED_IMG_CACHE) {
+          const oldest = decodedImageCache.keys().next().value;
+          if (oldest) decodedImageCache.delete(oldest);
+        }
+      }
+      resolve(img);
+    };
     img.onerror = () => resolve(null);
     img.src = src;
+  }).finally(() => {
+    if (canCache) inFlightImageLoads.delete(src);
   });
+
+  if (canCache) inFlightImageLoads.set(src, p);
+  return p;
+}
+
+function releasePsdLayerCanvases(layers: Layer[] | undefined): void {
+  if (!layers) return;
+  for (const l of layers) {
+    if (l.canvas && l.canvas.width > 0) {
+      l.canvas.width = 0;
+      l.canvas.height = 0;
+      l.canvas = undefined;
+    }
+    if (l.mask?.canvas && l.mask.canvas.width > 0) {
+      l.mask.canvas.width = 0;
+      l.mask.canvas.height = 0;
+      l.mask.canvas = undefined;
+    }
+    if (l.children && l.children.length > 0) {
+      releasePsdLayerCanvases(l.children);
+    }
+  }
+}
+
+/**
+ * Tightly crops every eligible layer canvas to its non-transparent alpha bounding box
+ * so transparent padding around photos/shapes/masks never bloats PSD file size.
+ * Skips Smart Objects, text layers, vector-masked layers, and relative layer masks.
+ */
+function cropPsdLayersToAlphaBounds(layers: Layer[] | undefined): void {
+  if (!layers) return;
+  for (const l of layers) {
+    if (l.children && l.children.length > 0) {
+      cropPsdLayersToAlphaBounds(l.children);
+    }
+    if (
+      !l.canvas ||
+      l.placedLayer ||
+      l.text ||
+      l.vectorMask ||
+      (l.mask && l.mask.positionRelativeToLayer)
+    ) {
+      continue;
+    }
+    const c = l.canvas;
+    const cw = c.width;
+    const ch = c.height;
+    if (cw <= 2 || ch <= 2) continue;
+    const ctx = c.getContext('2d');
+    if (!ctx) continue;
+    let img: ImageData;
+    try {
+      img = ctx.getImageData(0, 0, cw, ch);
+    } catch {
+      continue;
+    }
+    const d = img.data;
+    let minX = cw;
+    let minY = ch;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < ch; y++) {
+      const rowOffset = y * cw * 4;
+      for (let x = 0; x < cw; x++) {
+        if (d[rowOffset + x * 4 + 3] > 0) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    const baseLeft = l.left ?? 0;
+    const baseTop = l.top ?? 0;
+    if (maxX < minX || maxY < minY) {
+      const empty = document.createElement('canvas');
+      empty.width = 1;
+      empty.height = 1;
+      c.width = 0;
+      c.height = 0;
+      l.canvas = empty;
+      l.left = baseLeft;
+      l.top = baseTop;
+      l.right = baseLeft + 1;
+      l.bottom = baseTop + 1;
+      continue;
+    }
+    const cropW = maxX - minX + 1;
+    const cropH = maxY - minY + 1;
+    // Skip copy when less than 5% area would be trimmed (e.g., full opaque Background)
+    if (cropW * cropH > cw * ch * 0.95) continue;
+    const cropped = document.createElement('canvas');
+    cropped.width = cropW;
+    cropped.height = cropH;
+    const cCtx = cropped.getContext('2d');
+    if (!cCtx) continue;
+    cCtx.drawImage(c, minX, minY, cropW, cropH, 0, 0, cropW, cropH);
+    c.width = 0;
+    c.height = 0;
+    l.canvas = cropped;
+    l.left = baseLeft + minX;
+    l.top = baseTop + minY;
+    l.right = l.left + cropW;
+    l.bottom = l.top + cropH;
+  }
 }
 
 function traceMaskPath(
@@ -1984,6 +2154,7 @@ async function embedSmartObjectPlacedLayer(
         const psbBuf = writePsd(internalPsd, {
           generateThumbnail: false,
           invalidateTextLayers: false,
+          compress: true,
         });
         rawBytes = new Uint8Array(psbBuf);
         fileType = 'psd ';
@@ -3396,7 +3567,12 @@ export async function buildSheetPsdBuffer(sheet: AlbumSheet): Promise<ArrayBuffe
       },
     };
 
-    const outBuf = writePsd(outPsd, { generateThumbnail: false, invalidateTextLayers: false });
+    cropPsdLayersToAlphaBounds(preservedChildren);
+    const outBuf = writePsd(outPsd, {
+      generateThumbnail: false,
+      invalidateTextLayers: false,
+      compress: true,
+    });
     scaledComp.width = 0;
     scaledComp.height = 0;
     thumbCanvas.width = 0;
@@ -3841,7 +4017,13 @@ export async function buildSheetPsdBuffer(sheet: AlbumSheet): Promise<ArrayBuffe
     children: finalPsdChildren,
   };
 
-  const outBuf = writePsd(psd, { generateThumbnail: false, invalidateTextLayers: false });
+  cropPsdLayersToAlphaBounds(finalPsdChildren);
+  const outBuf = writePsd(psd, {
+    generateThumbnail: false,
+    invalidateTextLayers: false,
+    compress: true,
+  });
+  releasePsdLayerCanvases(finalPsdChildren);
   compositeCanvas.width = 0;
   compositeCanvas.height = 0;
   thumbCanvas.width = 0;

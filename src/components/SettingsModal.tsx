@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Cpu,
   Eye,
   EyeOff,
   FolderOpen,
@@ -38,6 +39,7 @@ import {
   VoiceSettings,
 } from '../types/album';
 import { apiPickFolder } from '../utils/fileSystem';
+import { DEFAULT_SYSTEM_CURATED_LAYOUTS } from '../utils/systemAutoAlbumEngine';
 
 export function applyUiFontSize(px?: number) {
   const safe = Math.max(10, Math.min(18, Math.round(Number(px) || 13)));
@@ -78,7 +80,7 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-type SettingsTab = 'paths' | 'workspace' | 'mouse' | 'voice';
+type SettingsTab = 'paths' | 'workspace' | 'mouse' | 'voice' | 'performance';
 
 const DPI_PRESETS = [400, 800, 1200, 1600, 2400];
 
@@ -157,6 +159,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [voiceJsonText, setVoiceJsonText] = useState<string>('');
   const [voiceJsonError, setVoiceJsonError] = useState<string | null>(null);
+  const [curatedLayoutsText, setCuratedLayoutsText] = useState<string>('');
+  const [curatedLayoutsError, setCuratedLayoutsError] = useState<string | null>(null);
   const [newCmdLabel, setNewCmdLabel] = useState('');
   const [newCmdAction, setNewCmdAction] = useState('new_sheet');
   const [newCmdPhrases, setNewCmdPhrases] = useState('');
@@ -168,6 +172,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [newBtnType, setNewBtnType] = useState<ControllerStudioActionType>('voice');
   const [newBtnValue, setNewBtnValue] = useState('');
   const [newBtnSubtitle, setNewBtnSubtitle] = useState('');
+  const [sysInfo, setSysInfo] = useState<{
+    totalMemMb: number;
+    freeMemMb: number;
+    idealMinMb: number;
+    idealMaxMb: number;
+    gpuName: string;
+  }>({
+    totalMemMb: 16384,
+    freeMemMb: 8192,
+    idealMinMb: 9011,
+    idealMaxMb: 11796,
+    gpuName: 'Hardware Accelerated GPU',
+  });
+  const [perfMemLimitMb, setPerfMemLimitMb] = useState<number>(() => {
+    const raw = Number(settings?.performance?.memoryLimitMb);
+    return Number.isFinite(raw) && raw >= 1024 ? Math.round(raw) : 8192;
+  });
+  const [perfUseGpu, setPerfUseGpu] = useState<boolean>(
+    () => settings?.performance?.useGpu !== false
+  );
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -185,6 +209,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setRandomBgDraft(rbg);
     const normalizedLayout = normalizeControllerStudioLayout(settings.controllerStudioLayout);
     setStudioLayoutDraft(normalizedLayout);
+    const safePerf = {
+      memoryLimitMb:
+        Number.isFinite(Number(settings?.performance?.memoryLimitMb)) &&
+        Number(settings?.performance?.memoryLimitMb) >= 1024
+          ? Math.round(Number(settings?.performance?.memoryLimitMb))
+          : 8192,
+      useGpu: settings?.performance?.useGpu !== false,
+    };
     setDraft({
       ...settings,
       mouseDpi: settings.mouseDpi || 1200,
@@ -196,12 +228,128 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       defaultSheetDpi: settings.defaultSheetDpi || 250,
       randomBg: rbg,
       voice,
+      performance: safePerf,
       controllerStudioLayout: normalizedLayout,
+      systemAutoAlbumCuratedLayouts:
+        Array.isArray(settings.systemAutoAlbumCuratedLayouts) &&
+        settings.systemAutoAlbumCuratedLayouts.length > 0
+          ? [...settings.systemAutoAlbumCuratedLayouts]
+          : [...DEFAULT_SYSTEM_CURATED_LAYOUTS],
     });
     setVoiceJsonText(JSON.stringify(voice.commands, null, 2));
     setVoiceJsonError(null);
+    const curatedInit =
+      Array.isArray(settings.systemAutoAlbumCuratedLayouts) &&
+      settings.systemAutoAlbumCuratedLayouts.length > 0
+        ? settings.systemAutoAlbumCuratedLayouts
+        : DEFAULT_SYSTEM_CURATED_LAYOUTS;
+    setCuratedLayoutsText(JSON.stringify(curatedInit, null, 2));
+    setCuratedLayoutsError(null);
     setJsonError(null);
   }, [open, settings]);
+
+  useEffect(() => {
+    if (!open) return;
+    setPerfUseGpu(settings?.performance?.useGpu !== false);
+    const savedMb = Number(settings?.performance?.memoryLimitMb);
+    if (Number.isFinite(savedMb) && savedMb >= 1024) {
+      setPerfMemLimitMb(Math.round(savedMb));
+    } else {
+      setPerfMemLimitMb(8192);
+    }
+
+    let cancelled = false;
+    const detectWebGlGpu = (): string => {
+      try {
+        const canvas = document.createElement('canvas');
+        const gl =
+          canvas.getContext('webgl2') ||
+          canvas.getContext('webgl') ||
+          canvas.getContext('experimental-webgl');
+        if (!gl) return '';
+        const ext = (gl as WebGLRenderingContext).getExtension('WEBGL_debug_renderer_info');
+        if (!ext) return '';
+        return String((gl as WebGLRenderingContext).getParameter(ext.UNMASKED_RENDERER_WEBGL) || '').trim();
+      } catch {
+        return '';
+      }
+    };
+
+    const loadHw = async () => {
+      const webglGpu = detectWebGlGpu();
+      let totalMemMb = 0;
+      let freeMemMb = 0;
+      let idealMinMb = 0;
+      let idealMaxMb = 0;
+      let gpuName = webglGpu;
+
+      try {
+        const perfFn =
+          window.rapidElectron?.getSystemPerformance ||
+          window.rapidElectron?.getSystemInfo;
+        if (typeof perfFn === 'function') {
+          const info = await perfFn();
+          if (info && Number(info.totalMemMb) > 0) {
+            totalMemMb = Number(info.totalMemMb);
+            freeMemMb = Number(info.freeMemMb || Math.round(totalMemMb * 0.5));
+            idealMinMb = Number(info.idealMinMb || Math.round(totalMemMb * 0.55));
+            idealMaxMb = Number(info.idealMaxMb || Math.round(totalMemMb * 0.72));
+            if (info.gpuName) gpuName = String(info.gpuName);
+          }
+        }
+      } catch {
+        // fallback cleanly to server/browser detection below
+      }
+
+      if (!totalMemMb) {
+        try {
+          const res = await fetch('/api/system/info');
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.totalMemMb > 0) {
+              totalMemMb = Number(data.totalMemMb);
+              freeMemMb = Number(data.freeMemMb || Math.round(totalMemMb * 0.5));
+              idealMinMb = Number(data.idealMinMb || Math.round(totalMemMb * 0.55));
+              idealMaxMb = Number(data.idealMaxMb || Math.round(totalMemMb * 0.72));
+            }
+          }
+        } catch {
+          // fallback cleanly to browser estimate below
+        }
+      }
+
+      if (!totalMemMb) {
+        try {
+          const navMemGb = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory);
+          totalMemMb = Number.isFinite(navMemGb) && navMemGb > 0 ? Math.round(navMemGb * 1024) : 16384;
+        } catch {
+          totalMemMb = 16384;
+        }
+        freeMemMb = Math.round(totalMemMb * 0.6);
+        idealMinMb = Math.round(totalMemMb * 0.55);
+        idealMaxMb = Math.round(totalMemMb * 0.72);
+      }
+
+      if (cancelled) return;
+      setSysInfo({
+        totalMemMb,
+        freeMemMb,
+        idealMinMb,
+        idealMaxMb,
+        gpuName: gpuName || 'Hardware Accelerated GPU',
+      });
+      if (!Number.isFinite(savedMb) || savedMb < 1024) {
+        setPerfMemLimitMb(Math.min(totalMemMb, Math.max(1024, Math.round(totalMemMb * 0.65))));
+      } else {
+        setPerfMemLimitMb(Math.min(totalMemMb, Math.max(1024, Math.round(savedMb))));
+      }
+    };
+
+    void loadHw();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, settings?.performance?.memoryLimitMb, settings?.performance?.useGpu]);
 
   if (!open) return null;
 
@@ -323,9 +471,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onClose();
   };
 
+  const handleCuratedLayoutsChange = (val: string) => {
+    setCuratedLayoutsText(val);
+    try {
+      const parsed = JSON.parse(val);
+      if (!Array.isArray(parsed)) {
+        setCuratedLayoutsError('Must be a JSON array of template name strings.');
+        return;
+      }
+      const cleaned = parsed.map((v) => String(v || '').trim()).filter(Boolean);
+      if (cleaned.length === 0) {
+        setCuratedLayoutsError('Include at least one layout name.');
+        return;
+      }
+      setCuratedLayoutsError(null);
+      setDraft((prev) => ({ ...prev, systemAutoAlbumCuratedLayouts: cleaned }));
+    } catch {
+      setCuratedLayoutsError('Invalid JSON syntax — fix before saving.');
+    }
+  };
+
   const handleSaveAll = () => {
     if (voiceJsonError) {
       setActiveTab('voice');
+      return;
+    }
+    if (curatedLayoutsError) {
+      setActiveTab('workspace');
       return;
     }
     const nextSettings: StudioSettings = {
@@ -333,6 +505,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       randomBg: randomBgDraft,
       voice: voiceState,
       controllerStudioLayout: studioLayoutDraft,
+      performance: {
+        memoryLimitMb: perfMemLimitMb,
+        useGpu: perfUseGpu,
+      },
+      systemAutoAlbumCuratedLayouts:
+        Array.isArray(draft.systemAutoAlbumCuratedLayouts) &&
+        draft.systemAutoAlbumCuratedLayouts.length > 0
+          ? draft.systemAutoAlbumCuratedLayouts
+          : [...DEFAULT_SYSTEM_CURATED_LAYOUTS],
     };
     try {
       localStorage.setItem('rapidalbum_random_bg', randomBgDraft ? '1' : '0');
@@ -388,9 +569,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setStudioLayoutDraft((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const clampedMemMax = Math.max(2048, sysInfo.totalMemMb);
+  const clampedMemMb = Math.min(clampedMemMax, Math.max(1024, perfMemLimitMb));
+  const memPct = Math.round((clampedMemMb / Math.max(1, sysInfo.totalMemMb)) * 100);
+
   const navItems: Array<{ id: SettingsTab; label: string; desc: string; icon: React.ReactNode }> = [
     { id: 'paths', label: 'Folder Paths & Assets', desc: 'Templates, layouts, assets', icon: <FolderOpen className="w-4 h-4" /> },
     { id: 'workspace', label: 'Workspace & Defaults', desc: 'Theme, font, sheet, BG', icon: <SlidersHorizontal className="w-4 h-4" /> },
+    { id: 'performance', label: 'Performance', desc: 'RAM usage & GPU acceleration', icon: <Cpu className="w-4 h-4" /> },
     { id: 'mouse', label: 'Mobile Controller & Studio Tab', desc: 'DPI, layout order, custom keys', icon: <MousePointer2 className="w-4 h-4" /> },
     { id: 'voice', label: 'Voice Commands', desc: 'Hinglish JSON rules & mic', icon: <Mic className="w-4 h-4" /> },
   ];
@@ -425,7 +611,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             type="button"
             onClick={handleSaveAll}
-            disabled={Boolean(voiceJsonError)}
+            disabled={Boolean(voiceJsonError || curatedLayoutsError)}
             className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#E5A93C] hover:bg-[#f0b951] text-[#0D0D0F] disabled:opacity-40 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
@@ -534,6 +720,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                     </div>
                   ))}
+                  <div className="p-3 rounded-lg bg-[#16171d] border border-[#31A8FF]/30 space-y-1.5">
+                    <span className="text-xs font-medium text-[#31A8FF]">
+                      Adobe Photoshop 2025 Executable Path (Photoshop Mode)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={draft.photoshopExePath || ''}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, photoshopExePath: e.target.value }))
+                        }
+                        placeholder="C:\Program Files\Adobe\Adobe Photoshop 2025\Photoshop.exe"
+                        className="flex-1 min-w-0 px-3 py-2 text-xs font-mono bg-[#0f1014] border border-white/12 rounded-md text-white placeholder:text-zinc-600 outline-none focus:border-[#31A8FF]"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const res = await window.rapidElectron?.detectPhotoshopPath?.(
+                              draft.photoshopExePath || undefined
+                            );
+                            if (res?.ok && res.path) {
+                              setDraft((prev) => ({ ...prev, photoshopExePath: res.path }));
+                            } else {
+                              setDraft((prev) => ({
+                                ...prev,
+                                photoshopExePath:
+                                  'C:\\Program Files\\Adobe\\Adobe Photoshop 2025\\Photoshop.exe',
+                              }));
+                            }
+                          } catch {
+                            setDraft((prev) => ({
+                              ...prev,
+                              photoshopExePath:
+                                'C:\\Program Files\\Adobe\\Adobe Photoshop 2025\\Photoshop.exe',
+                            }));
+                          }
+                        }}
+                        className="shrink-0 h-[34px] px-3 rounded-md bg-[#31A8FF]/15 hover:bg-[#31A8FF]/25 border border-[#31A8FF]/40 text-xs text-[#31A8FF] font-medium cursor-pointer"
+                      >
+                        Auto-Detect
+                      </button>
+                    </div>
+                    <p className="text-[10.5px] text-zinc-500">
+                      Used when launching Photoshop Mode from the Home Screen. Leave blank to auto-detect installed Adobe Photoshop.
+                    </p>
+                  </div>
                 </div>
               </section>
             )}
@@ -776,6 +1009,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       })}
                     </div>
                   </div>
+                </div>
+
+                {/* System Auto Album Curated Layouts (JSON) */}
+                <div className="p-3.5 rounded-lg bg-[#16171d] border border-white/10 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-zinc-100">System Auto Album Curated Layouts</div>
+                      <div className="text-[11px] text-zinc-400">
+                        Priority Auto Layouts PSD names (case-insensitive match) for Portrait &amp; Mixed sides.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const reset = [...DEFAULT_SYSTEM_CURATED_LAYOUTS];
+                        setDraft((prev) => ({ ...prev, systemAutoAlbumCuratedLayouts: reset }));
+                        setCuratedLayoutsText(JSON.stringify(reset, null, 2));
+                        setCuratedLayoutsError(null);
+                      }}
+                      className="shrink-0 flex items-center gap-1 px-2.5 py-1 text-[10.5px] rounded border border-white/12 bg-white/5 hover:bg-white/10 text-zinc-300 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Reset 38 Defaults
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between text-[10.5px]">
+                    <span className="text-zinc-400">Editable JSON array of template stems:</span>
+                    {curatedLayoutsError ? (
+                      <span className="text-rose-400">{curatedLayoutsError}</span>
+                    ) : (
+                      <span className="text-emerald-400">
+                        Valid JSON · {(draft.systemAutoAlbumCuratedLayouts || DEFAULT_SYSTEM_CURATED_LAYOUTS).length} layouts
+                      </span>
+                    )}
+                  </div>
+                  <textarea
+                    value={curatedLayoutsText}
+                    onChange={(e) => handleCuratedLayoutsChange(e.target.value)}
+                    spellCheck={false}
+                    className="w-full h-56 p-3 rounded-md bg-[#0b0c10] border border-white/12 font-mono text-[11px] leading-relaxed text-zinc-100 focus:outline-none focus:border-[#E5A93C]"
+                  />
                 </div>
               </section>
             )}
@@ -1176,6 +1449,127 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     spellCheck={false}
                     className="w-full h-72 p-3 rounded-md bg-[#0b0c10] border border-white/12 font-mono text-[11px] leading-relaxed text-zinc-100 focus:outline-none focus:border-[#E5A93C]"
                   />
+                </div>
+              </section>
+            )}
+
+            {activeTab === 'performance' && (
+              <section className="space-y-5">
+                <div>
+                  <h2 className="text-base font-semibold text-white">Performance</h2>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    Configure memory allocation and graphics processor acceleration for large 12×36 300 DPI sheets and 100-tab workflows.
+                  </p>
+                </div>
+
+                {/* Section A — Memory Usage */}
+                <div className="p-4 rounded-xl bg-[#16171d] border border-white/10 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
+                      Memory Usage
+                    </h3>
+                    <span className="text-[11px] font-mono text-zinc-400">
+                      Available RAM: <strong className="text-zinc-100">{sysInfo.totalMemMb} MB</strong>
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400 bg-[#101116] px-3 py-2 rounded-lg border border-white/8">
+                    <span>
+                      Ideal Range (55%–72%):{' '}
+                      <strong className="text-emerald-400 font-mono">
+                        {sysInfo.idealMinMb} MB – {sysInfo.idealMaxMb} MB
+                      </strong>
+                    </span>
+                    <span>
+                      Free right now:{' '}
+                      <strong className="text-zinc-200 font-mono">{sysInfo.freeMemMb} MB</strong>
+                    </span>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <label className="text-xs text-zinc-200 font-medium">
+                        Let RapidAlbum Studio use:
+                      </label>
+                      <input
+                        type="number"
+                        min={1024}
+                        max={clampedMemMax}
+                        step={256}
+                        value={clampedMemMb}
+                        onChange={(e) => {
+                          const v = Math.round(Number(e.target.value));
+                          if (Number.isFinite(v)) {
+                            setPerfMemLimitMb(Math.min(clampedMemMax, Math.max(1024, v)));
+                          }
+                        }}
+                        className="w-28 px-2.5 py-1 rounded bg-[#0c0d11] border border-white/15 font-mono text-xs text-white text-right focus:outline-none focus:border-[#E5A93C]"
+                      />
+                      <span className="text-xs text-zinc-400 font-mono">
+                        MB <span className="text-[#E5A93C] font-semibold">({memPct}%)</span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPerfMemLimitMb((v) => Math.max(1024, v - 512))}
+                        title="Decrease RAM limit by 512 MB"
+                        className="h-7 w-7 flex items-center justify-center rounded bg-white/8 hover:bg-white/15 border border-white/12 text-zinc-200 cursor-pointer"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="range"
+                        min={1024}
+                        max={clampedMemMax}
+                        step={128}
+                        value={clampedMemMb}
+                        onChange={(e) => setPerfMemLimitMb(Number(e.target.value))}
+                        className="studio-slider flex-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPerfMemLimitMb((v) => Math.min(clampedMemMax, v + 512))}
+                        title="Increase RAM limit by 512 MB"
+                        className="h-7 w-7 flex items-center justify-center rounded bg-white/8 hover:bg-white/15 border border-white/12 text-zinc-200 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-[10.5px] text-zinc-500">
+                      Saved permanently in rapid_settings.json. In the desktop app, heap changes apply fully on next launch.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Section B — Graphic Processor Settings */}
+                <div className="p-4 rounded-xl bg-[#16171d] border border-white/10 space-y-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
+                    Graphic Processor Settings
+                  </h3>
+                  <div className="px-3 py-2 rounded-lg bg-[#101116] border border-white/8 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-zinc-400">Detected Graphics Processor</span>
+                    <span className="font-mono text-zinc-100 truncate max-w-[65%]">
+                      {sysInfo.gpuName}
+                    </span>
+                  </div>
+                  <label className="flex items-start gap-2.5 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={perfUseGpu}
+                      onChange={(e) => setPerfUseGpu(e.target.checked)}
+                      className="mt-0.5 accent-[#E5A93C] w-4 h-4 rounded"
+                    />
+                    <span className="space-y-0.5">
+                      <span className="block text-xs font-medium text-zinc-100">
+                        Use Graphics Processor
+                      </span>
+                      <span className="block text-[11px] text-zinc-400">
+                        Enables hardware-accelerated GPU canvas compositing for smooth zooming, panning, and Free Transform at 60 FPS.
+                      </span>
+                    </span>
+                  </label>
                 </div>
               </section>
             )}

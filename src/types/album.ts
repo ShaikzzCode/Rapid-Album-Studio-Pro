@@ -462,6 +462,12 @@ export interface StudioSettings {
     actionValue: string;
     accent?: 'default' | 'green' | 'amber' | 'sky';
   }>;
+  systemAutoAlbumCuratedLayouts?: string[];
+  performance?: {
+    memoryLimitMb?: number;
+    useGpu?: boolean;
+  };
+  photoshopExePath?: string;
   defaultPaths: StudioDefaultPaths;
 }
 
@@ -665,6 +671,7 @@ export interface AlbumSheet {
   filePath?: string;
   savedAt?: number;
   isDirty?: boolean;
+  isLazyStub?: boolean;
   smartObjectSource?: SmartObjectSourceRef;
 }
 

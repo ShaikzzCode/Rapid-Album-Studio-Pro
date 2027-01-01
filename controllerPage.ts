@@ -400,6 +400,27 @@ export function getControllerHtml(): string {
   .ws-pill-btn.cyan.active {
     background: rgba(56,189,248,0.2); border-color: #38bdf8; color: #e0f2fe;
   }
+  .ws-pill-btn.danger {
+    border-color: rgba(244,63,94,0.55); background: rgba(244,63,94,0.16); color: #fecdd3;
+  }
+  .ws-pill-btn.danger:disabled { opacity: 0.35; cursor: not-allowed; }
+  .ws-pill-btn.amber.active {
+    background: rgba(229,169,60,0.24); border-color: #e5a93c; color: #fde68a;
+  }
+  .ws-fbtn.red.active { background: rgba(239,68,68,0.22); border-color: #ef4444; color: #fecaca; }
+  .ws-fbtn.yellow.active { background: rgba(250,204,21,0.2); border-color: #facc15; color: #fef08a; }
+  .ws-fbtn.free.active { background: rgba(16,185,129,0.2); border-color: #10b981; color: #a7f3d0; }
+  .ws-tools-row {
+    display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; overflow-x: auto;
+    padding: 4px 6px; border-bottom: 1px solid rgba(255,255,255,0.06);
+    flex-shrink: 0; scrollbar-width: none;
+  }
+  .ws-tools-row::-webkit-scrollbar { display: none; }
+  .ws-load-more {
+    width: 100%; margin-top: 8px; padding: 8px; border-radius: 8px;
+    border: 1px solid rgba(229,169,60,0.45); background: rgba(229,169,60,0.12);
+    color: #fde68a; font-size: 11px; font-weight: 800; cursor: pointer;
+  }
   .ws-stage-wrap {
     position: relative; flex: 0 0 34%; min-height: 118px; max-height: 245px;
     display: flex; align-items: center; justify-content: center;
@@ -483,7 +504,8 @@ export function getControllerHtml(): string {
     padding: 5px 6px; border-bottom: 1px solid rgba(255,255,255,0.06);
     flex-shrink: 0; flex-wrap: wrap;
   }
-  .ws-filters { display: flex; gap: 4px; }
+  .ws-filters { display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ws-filters::-webkit-scrollbar { display: none; }
   .ws-fbtn {
     border: 1px solid rgba(255,255,255,0.12); background: #191b22; color: #a1a1aa;
     font-size: 9.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; cursor: pointer;
@@ -565,8 +587,11 @@ export function getControllerHtml(): string {
   }
   .ws-tpl-card:active { border-color: #e5a93c; }
   .ws-tpl-thumb {
-    width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block;
-    background: #111218; pointer-events: none;
+    width: 100%; aspect-ratio: 3 / 2; object-fit: contain; display: block;
+    background: #101116; pointer-events: none; padding: 2px; box-sizing: border-box;
+  }
+  .ws-tpl-thumb.ws-psd-thumb {
+    aspect-ratio: 3 / 1;
   }
   .ws-tpl-meta {
     display: flex; align-items: center; justify-content: space-between; gap: 4px;
@@ -579,6 +604,42 @@ export function getControllerHtml(): string {
   .ws-tpl-slots {
     font-size: 8px; font-weight: 800; color: #fde68a; background: rgba(229,169,60,0.18);
     padding: 1px 4px; border-radius: 4px; white-space: nowrap;
+  }
+  .b-undo-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 7px;
+  }
+  .b-undo-btn {
+    padding: 7px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.14);
+    background: #1f222c; color: #f4f4f5; font-size: 11px; font-weight: 700;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .b-undo-btn:active { background: #e5a93c; color: #09090b; border-color: #e5a93c; }
+  .ws-layout-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px;
+  }
+  .ws-layout-search {
+    flex: 1 1 130px; min-width: 110px; padding: 6px 9px; border-radius: 7px;
+    border: 1px solid rgba(255,255,255,0.14); background: #111218; color: #f4f4f5;
+    font-size: 11px; outline: none;
+  }
+  .ws-layout-search:focus { border-color: #e5a93c; }
+  .ws-autoclip-btn {
+    padding: 6px 9px; border-radius: 7px; font-size: 10px; font-weight: 800;
+    border: 1px solid rgba(255,255,255,0.14); background: #1a1c24; color: #a1a1aa;
+    cursor: pointer; white-space: nowrap;
+  }
+  .ws-autoclip-btn.active {
+    border-color: #10b981; background: rgba(16,185,129,0.18); color: #6ee7b7;
+  }
+  .ws-tpl-actions {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0 5px 5px;
+  }
+  .ws-tpl-side-btn {
+    padding: 5px 4px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.14);
+    background: #14161e; color: #e4e4e7; font-size: 9.5px; font-weight: 800; cursor: pointer;
+  }
+  .ws-tpl-side-btn:active {
+    background: #e5a93c; color: #09090b; border-color: #e5a93c;
   }
   .ws-empty {
     height: 100%; min-height: 80px; display: flex; align-items: center; justify-content: center;
@@ -706,6 +767,10 @@ export function getControllerHtml(): string {
       <span>Hold <strong>⋮⋮</strong> handle to reorder (syncs to PC)</span>
       <span id="studioSyncBadge">Synced</span>
     </div>
+    <div style="display:flex;gap:6px;padding:6px 9px;border-bottom:1px solid rgba(255,255,255,0.08);background:#121319;flex-shrink:0;">
+      <input id="offlineCmdInput" type="text" placeholder="Type command (e.g. new sheet, save, left 4 boxes)..." style="flex:1;min-width:0;border:1px solid rgba(255,255,255,0.14);background:#0c0d12;color:#f4f4f5;border-radius:7px;padding:6px 9px;font-size:11px;outline:none;" />
+      <button type="button" id="btnOfflineCmdSend" class="ws-fill-btn" style="padding:6px 11px;font-size:11px;">Send</button>
+    </div>
     <div id="studioList" class="studio-scroll"></div>
     <div class="studio-footer">
       <span id="studioStatusText">Connecting...</span>
@@ -720,8 +785,9 @@ export function getControllerHtml(): string {
   <div id="panel-workspace" class="panel">
     <div class="ws-topbar">
       <div id="wsSheetTitle" class="ws-sheet-title">No Active Sheet</div>
-      <span id="wsBoxBadge" class="ws-box-badge">Boxes: 0P · 0L</span>
+      <span id="wsBoxBadge" class="ws-box-badge">Sheet Boxes: 0 (0P · 0L)</span>
       <button type="button" id="btnWsFillSheet" class="ws-fill-btn" disabled>Fill</button>
+      <button type="button" id="btnWsDeleteLayer" class="ws-pill-btn danger" disabled title="Delete selected layer or clear clipped photo">🗑 Del</button>
       <button type="button" id="btnWsMultiLayer" class="ws-pill-btn">Multi</button>
       <button type="button" id="btnWsClearLayers" class="ws-pill-btn" style="display:none;">Clear</button>
       <button type="button" id="btnWsRefresh" class="ws-pill-btn" title="Refresh Workspace">↻</button>
@@ -749,10 +815,19 @@ export function getControllerHtml(): string {
       <div id="wsFilterBar" class="ws-filter-bar">
         <div class="ws-filters">
           <button type="button" class="ws-fbtn active" data-wsfilter="all">All</button>
-          <button type="button" class="ws-fbtn" data-wsfilter="unused">Not Used</button>
-          <button type="button" class="ws-fbtn" data-wsfilter="used">Used</button>
+          <button type="button" class="ws-fbtn red" data-wsfilter="red">Red</button>
+          <button type="button" class="ws-fbtn yellow" data-wsfilter="yellow">Yellow</button>
+          <button type="button" class="ws-fbtn" data-wsfilter="landscape">Landscape</button>
+          <button type="button" class="ws-fbtn free" data-wsfilter="free">Free</button>
         </div>
-        <span id="wsPhotoHint" style="font-size:8.5px;color:#71717a;">Dbl-tap clip · Hold drag</span>
+      </div>
+
+      <div id="wsToolsRow" class="ws-tools-row">
+        <button type="button" id="btnWsSmartObj" class="ws-pill-btn amber active" title="Toggle clipping as Smart Object">Smart Obj: ON</button>
+        <button type="button" id="btnWsSelectUnused" class="ws-pill-btn">Select unused</button>
+        <button type="button" id="btnWsClearPhotos" class="ws-pill-btn">Clear</button>
+        <button type="button" id="btnWsUsedToFolder" class="ws-pill-btn">Used → folder</button>
+        <button type="button" id="btnWsSelToNotUsed" class="ws-pill-btn danger">Sel → not used</button>
       </div>
 
       <div id="wsTplFilterBar" class="ws-filter-bar" style="display:none;">
@@ -764,9 +839,9 @@ export function getControllerHtml(): string {
       </div>
 
       <div id="wsBatchBar" class="ws-batch-bar">
-        <button type="button" id="btnWsBatchClip" class="ws-act-btn primary">Clip 0 to 0 Layers</button>
-        <button type="button" id="btnWsMarkUsed" class="ws-act-btn used">--&gt; Used</button>
-        <button type="button" id="btnWsMarkUnused" class="ws-act-btn unused">--&gt; Not Used</button>
+        <button type="button" id="btnWsBatchClip" class="ws-act-btn primary">Clip Selected</button>
+        <button type="button" id="btnWsMarkUsed" class="ws-act-btn used">Mark Used</button>
+        <button type="button" id="btnWsMarkUnused" class="ws-act-btn unused">Mark Not Used</button>
       </div>
 
       <div id="wsGridScroll" class="ws-grid-scroll">
@@ -793,28 +868,39 @@ export function getControllerHtml(): string {
   var builderSide = localStorage.getItem('ra_ctrl_side') === 'left' ? 'left' : 'right';
   var builderStroke = localStorage.getItem('ra_ctrl_stroke') !== '0';
   var builderRounded = localStorage.getItem('ra_ctrl_rounded') === '1';
-  var loadedLayouts = [];
+  function sanitizeStudioLayout(arr) {
+    if (!Array.isArray(arr)) return DEFAULT_STUDIO_LAYOUT.slice();
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var it = arr[i];
+      if (!it || it.id === 'loaded_layouts' || it.id === 'images_clip' || it.actionType === 'layouts_section' || it.actionType === 'images_section') continue;
+      var copy = Object.assign({}, it);
+      if (copy.id === 'save_psd' && copy.actionType === 'combo') { copy.actionType = 'voice'; copy.actionValue = 'save_sheet'; copy.label = 'Save Sheet'; }
+      else if (copy.id === 'undo' && copy.actionType === 'combo') { copy.actionType = 'voice'; copy.actionValue = 'undo'; }
+      else if (copy.id === 'free_transform' && copy.actionType === 'combo') { copy.actionType = 'voice'; copy.actionValue = 'free_transform'; }
+      out.push(copy);
+    }
+    return out.length > 0 ? out : DEFAULT_STUDIO_LAYOUT.slice();
+  }
 
   var DEFAULT_STUDIO_LAYOUT = [
     { id:'layout_builder', label:'Layout Builder (1–9)', subtitle:'Left / Right boxes · Stroke · Rounded', kind:'section', visible:true, actionType:'builder_section', actionValue:'layout_builder', accent:'amber' },
-    { id:'loaded_layouts', label:'Loaded Layouts', subtitle:'Quick pick & insert studio layout', kind:'section', visible:true, actionType:'layouts_section', actionValue:'loaded_layouts', accent:'default' },
-    { id:'images_clip', label:'Images & Clip', subtitle:'Open Images, Next/Prev, Clip Serial', kind:'section', visible:true, actionType:'images_section', actionValue:'images_clip', accent:'sky' },
     { id:'new_sheet', label:'New Sheet', subtitle:'Auto-create sheet', kind:'action', visible:true, actionType:'voice', actionValue:'new_sheet', accent:'green' },
     { id:'change_bg', label:'Change BG', subtitle:'Random background', kind:'action', visible:true, actionType:'voice', actionValue:'change_bg', accent:'default' },
     { id:'magic_box', label:'Magic Box', subtitle:'RAPID_CLIP_BOX', kind:'action', visible:true, actionType:'voice', actionValue:'magic_box', accent:'amber' },
     { id:'magic_box_v', label:'Magic Box V', subtitle:'RAPID_CLIP_BOX_V', kind:'action', visible:true, actionType:'voice', actionValue:'magic_box_v', accent:'default' },
-    { id:'save_psd', label:'Save PSD', subtitle:'Ctrl + S', kind:'action', visible:true, actionType:'combo', actionValue:'ctrl:s', accent:'default' },
+    { id:'save_psd', label:'Save Sheet', subtitle:'Ctrl + S', kind:'action', visible:true, actionType:'voice', actionValue:'save_sheet', accent:'default' },
     { id:'auto_album', label:'Auto Album', subtitle:'Open Auto Album', kind:'action', visible:true, actionType:'voice', actionValue:'auto_album', accent:'default' },
     { id:'share', label:'Share', subtitle:'120-DPI clipboard JPG', kind:'action', visible:true, actionType:'voice', actionValue:'share', accent:'sky' },
-    { id:'undo', label:'Undo', subtitle:'Ctrl + Z', kind:'action', visible:true, actionType:'combo', actionValue:'ctrl:z', accent:'default' },
-    { id:'free_transform', label:'Free Transform', subtitle:'Ctrl + T', kind:'action', visible:true, actionType:'combo', actionValue:'ctrl:t', accent:'default' },
+    { id:'undo', label:'Undo', subtitle:'Ctrl + Z', kind:'action', visible:true, actionType:'voice', actionValue:'undo', accent:'default' },
+    { id:'free_transform', label:'Free Transform', subtitle:'Ctrl + T', kind:'action', visible:true, actionType:'voice', actionValue:'free_transform', accent:'default' },
     { id:'hold_space_pan', label:'Hold Space Pan', subtitle:'Press & hold to pan', kind:'action', visible:true, actionType:'hold_key', actionValue:'space', accent:'default' }
   ];
 
   var studioLayout = DEFAULT_STUDIO_LAYOUT.slice();
   try {
     var savedSL = JSON.parse(localStorage.getItem('ra_ctrl_studio_layout') || 'null');
-    if (Array.isArray(savedSL) && savedSL.length > 0) studioLayout = savedSL;
+    if (Array.isArray(savedSL) && savedSL.length > 0) studioLayout = sanitizeStudioLayout(savedSL);
   } catch(e) {}
 
   var voiceConfig = {
@@ -934,6 +1020,34 @@ export function getControllerHtml(): string {
       commandsSent++;
       updatePadStatus();
     }
+    var isDiscreteCmd =
+      payload &&
+      (payload.t === 'voice' ||
+        payload.t === 'studio_action' ||
+        payload.t === 'canvas_cmd' ||
+        payload.t === 'ws_action');
+    if (isDiscreteCmd) {
+      // Discrete commands ALWAYS go through HTTP /api/controller/action so offline hotspot
+      // WSS flakiness never drops a Studio button, Canvas button, or Voice command.
+      // Server relays immediately to Studio WS AND buffers in /api/controller/poll ring buffer.
+      try {
+        fetch('/api/controller/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          keepalive: true
+        }).catch(function(){
+          if (ws && wsOpen && ws.readyState === 1) {
+            try { ws.send(JSON.stringify(payload)); } catch(e) {}
+          }
+        });
+      } catch(e) {
+        if (ws && wsOpen && ws.readyState === 1) {
+          try { ws.send(JSON.stringify(payload)); } catch(err) {}
+        }
+      }
+      return;
+    }
     if (ws && wsOpen && ws.readyState === 1) {
       try {
         ws.send(JSON.stringify(payload));
@@ -941,9 +1055,7 @@ export function getControllerHtml(): string {
       } catch(e) {}
     }
     if (allowHttpFallback === false) return;
-    var endpoint = payload && payload.t === 'voice'
-      ? '/api/controller/voice'
-      : payload && payload.t === 'studio_layout'
+    var endpoint = payload && payload.t === 'studio_layout'
       ? '/api/controller/studio-layout'
       : '/api/controller/input';
     try {
@@ -1053,14 +1165,9 @@ export function getControllerHtml(): string {
       }
       btnMic.classList.toggle('disabled', !voiceConfig.enablePhoneMic);
     }
-    if (Array.isArray(msg.loadedLayouts)) {
-      loadedLayouts = msg.loadedLayouts;
-    }
     if (Array.isArray(msg.studioLayout) && msg.studioLayout.length > 0 && !isReordering) {
-      studioLayout = msg.studioLayout;
+      studioLayout = sanitizeStudioLayout(msg.studioLayout);
       try { localStorage.setItem('ra_ctrl_studio_layout', JSON.stringify(studioLayout)); } catch(e) {}
-      renderStudioList();
-    } else if (Array.isArray(msg.loadedLayouts) && !isReordering) {
       renderStudioList();
     }
   }
@@ -1438,7 +1545,7 @@ export function getControllerHtml(): string {
       sendPacket({ t: 'k', key: item.actionValue || item.label, action: 'tap' });
       showVoicePill(item.label, 'ok', 'KEY');
     } else {
-      sendPacket({ t: 'voice', action: item.actionValue || item.id, transcript: item.label });
+      sendPacket({ t: 'studio_action', action: item.actionValue || item.id, transcript: item.label });
       showVoicePill('Triggered: ' + item.label, 'ok', 'STUDIO');
     }
     haptic(14);
@@ -1618,85 +1725,30 @@ export function getControllerHtml(): string {
           })(n);
         }
         body.appendChild(grid9);
-        wrap.appendChild(body);
-      } else if (item.actionType === 'layouts_section') {
-        var lh = document.createElement('div');
-        lh.className = 'section-head';
-        var lt = document.createElement('div');
-        lt.className = 'section-title';
-        lt.appendChild(createHandle(visIdx));
-        var lst = document.createElement('strong');
-        lst.textContent = item.label || 'Loaded Layouts';
-        lt.appendChild(lst);
-        lh.appendChild(lt);
-        var lCount = document.createElement('span');
-        lCount.className = 'studio-badge';
-        lCount.textContent = String(loadedLayouts.length);
-        lh.appendChild(lCount);
-        wrap.appendChild(lh);
-
-        var lb = document.createElement('div');
-        lb.className = 'section-body';
-        var row = document.createElement('div');
-        row.className = 'loaded-layouts-row';
-        if (loadedLayouts.length === 0) {
-          var empty = document.createElement('span');
-          empty.style.cssText = 'font-size:10px;color:#71717a;padding:4px 2px;';
-          empty.textContent = 'Load layouts folder on PC to quick-insert here.';
-          row.appendChild(empty);
-        } else {
-          loadedLayouts.forEach(function(lay) {
-            var ch = document.createElement('button');
-            ch.type = 'button';
-            ch.className = 'layout-chip';
-            ch.textContent = lay.name + (lay.count ? ' (' + lay.count + ')' : '');
-            ch.addEventListener('click', function() {
-              sendPacket({ t: 'voice', action: 'insert_layout', layoutId: lay.id, transcript: lay.name });
-              showVoicePill('Insert: ' + lay.name, 'ok', 'LAYOUT');
-              haptic(14);
-            });
-            row.appendChild(ch);
-          });
-        }
-        lb.appendChild(row);
-        wrap.appendChild(lb);
-      } else if (item.actionType === 'images_section') {
-        var ih = document.createElement('div');
-        ih.className = 'section-head';
-        var itw = document.createElement('div');
-        itw.className = 'section-title';
-        itw.appendChild(createHandle(visIdx));
-        var ist = document.createElement('strong');
-        ist.textContent = item.label || 'Images & Clip';
-        itw.appendChild(ist);
-        ih.appendChild(itw);
-        wrap.appendChild(ih);
-
-        var ib = document.createElement('div');
-        ib.className = 'section-body';
-        var ig = document.createElement('div');
-        ig.className = 'img-actions-row';
-        [
-          { label:'Open Images', act:'open_images', cls:'primary' },
-          { label:'◄ Prev', act:'img_prev', cls:'' },
-          { label:'Next ►', act:'img_next', cls:'' },
-          { label:'Select', act:'img_select_current', cls:'' },
-          { label:'Shift Hold', act:'img_shift_hold', cls:'' },
-          { label:'Clip Serial', act:'clip_images', cls:'primary' }
-        ].forEach(function(b) {
-          var mb = document.createElement('button');
-          mb.type = 'button';
-          mb.className = 'mini-act-btn' + (b.cls ? ' ' + b.cls : '');
-          mb.textContent = b.label;
-          mb.addEventListener('click', function() {
-            sendPacket({ t: 'voice', action: b.act, transcript: b.label });
-            showVoicePill(b.label, 'ok', 'IMAGES');
-            haptic(12);
-          });
-          ig.appendChild(mb);
+        var undoRow = document.createElement('div');
+        undoRow.className = 'b-undo-row';
+        var bUndo = document.createElement('button');
+        bUndo.type = 'button';
+        bUndo.className = 'b-undo-btn';
+        bUndo.textContent = '↶ Undo';
+        bUndo.addEventListener('click', function() {
+          sendPacket({ t: 'studio_action', action: 'undo', transcript: 'undo' });
+          showVoicePill('Undo', 'ok', 'STUDIO');
+          haptic(12);
         });
-        ib.appendChild(ig);
-        wrap.appendChild(ib);
+        var bRedo = document.createElement('button');
+        bRedo.type = 'button';
+        bRedo.className = 'b-undo-btn';
+        bRedo.textContent = '↷ Redo';
+        bRedo.addEventListener('click', function() {
+          sendPacket({ t: 'studio_action', action: 'redo', transcript: 'redo' });
+          showVoicePill('Redo', 'ok', 'STUDIO');
+          haptic(12);
+        });
+        undoRow.appendChild(bUndo);
+        undoRow.appendChild(bRedo);
+        body.appendChild(undoRow);
+        wrap.appendChild(body);
       } else if (item.actionType === 'hold_key') {
         var hrow = document.createElement('div');
         hrow.className = 'studio-action-row';
@@ -1747,6 +1799,52 @@ export function getControllerHtml(): string {
         badge.textContent = item.kind === 'custom' ? 'CUSTOM' : (item.actionType === 'combo' ? 'KEY' : 'APP');
         arow.appendChild(badge);
         wrap.appendChild(arow);
+
+        // Side-by-side 10-step [← Back] & [Next →] background history buttons directly under Change BG
+        if (item.id === 'change_bg' || item.actionValue === 'change_bg') {
+          var bgRow = document.createElement('div');
+          bgRow.style.cssText = 'display:flex;gap:6px;padding:0 8px 8px 34px;';
+          var backBtn = document.createElement('button');
+          backBtn.type = 'button';
+          backBtn.className = 'mini-act-btn';
+          backBtn.style.cssText = 'flex:1;justify-content:center;padding:6px 8px;font-size:10.5px;font-weight:700;';
+          backBtn.textContent = '← Back';
+          backBtn.disabled = !wsState.bgHistory || !wsState.bgHistory.canBack;
+          backBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (backBtn.disabled) return;
+            sendPacket({ t: 'studio_action', action: 'bg_back', transcript: 'Change BG Back' });
+            showVoicePill('Background ← Back', 'ok', 'BG');
+            haptic(12);
+          });
+
+          var nextBtn = document.createElement('button');
+          nextBtn.type = 'button';
+          nextBtn.className = 'mini-act-btn';
+          nextBtn.style.cssText = 'flex:1;justify-content:center;padding:6px 8px;font-size:10.5px;font-weight:700;';
+          nextBtn.textContent = 'Next →';
+          nextBtn.disabled = !wsState.bgHistory || !wsState.bgHistory.canNext;
+          nextBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (nextBtn.disabled) return;
+            sendPacket({ t: 'studio_action', action: 'bg_next', transcript: 'Change BG Next' });
+            showVoicePill('Background Next →', 'ok', 'BG');
+            haptic(12);
+          });
+
+          if (wsState.bgHistory && wsState.bgHistory.total > 0) {
+            var histTag = document.createElement('span');
+            histTag.style.cssText = 'align-self:center;font-size:9px;color:#a1a1aa;font-variant-numeric:tabular-nums;padding:0 2px;white-space:nowrap;';
+            histTag.textContent = (wsState.bgHistory.index + 1) + '/' + wsState.bgHistory.total;
+            bgRow.appendChild(backBtn);
+            bgRow.appendChild(histTag);
+            bgRow.appendChild(nextBtn);
+          } else {
+            bgRow.appendChild(backBtn);
+            bgRow.appendChild(nextBtn);
+          }
+          wrap.appendChild(bgRow);
+        }
       }
 
       studioListEl.appendChild(wrap);
@@ -1841,19 +1939,21 @@ export function getControllerHtml(): string {
         return;
       }
       var matched = matchCommand(text);
+      sendPacket({
+        t: 'voice',
+        action: matched ? matched.action : '',
+        ruleId: matched ? matched.ruleId : undefined,
+        count: matched ? matched.count : undefined,
+        side: matched ? matched.side : undefined,
+        text: text,
+        transcript: text
+      });
       if (matched) {
-        sendPacket({
-          t: 'voice',
-          action: matched.action,
-          ruleId: matched.ruleId,
-          count: matched.count,
-          side: matched.side,
-          transcript: text
-        });
         showVoicePill('"' + text + '" → ' + matched.action.replace(/_/g, ' '), 'ok', 'SENT');
         haptic(20);
       } else {
-        showVoicePill('No match: "' + text + '"', 'warn', 'RETRY');
+        showVoicePill('Sent to PC: "' + text + '"', 'ok', 'PC');
+        haptic(12);
       }
     };
     recognition.onerror = function(e) {
@@ -1911,6 +2011,44 @@ export function getControllerHtml(): string {
     haptic(14);
   });
 
+  var offlineCmdInputEl = document.getElementById('offlineCmdInput');
+  var btnOfflineCmdSendEl = document.getElementById('btnOfflineCmdSend');
+  function submitOfflineTextCommand() {
+    if (!offlineCmdInputEl) return;
+    var text = String(offlineCmdInputEl.value || '').trim();
+    if (!text) return;
+    var matched = matchCommand(text);
+    sendPacket({
+      t: 'voice',
+      action: matched ? matched.action : '',
+      ruleId: matched ? matched.ruleId : undefined,
+      count: matched ? matched.count : undefined,
+      side: matched ? matched.side : undefined,
+      text: text,
+      transcript: text
+    });
+    showVoicePill(
+      matched
+        ? '"' + text + '" → ' + matched.action.replace(/_/g, ' ')
+        : 'Sent to PC: "' + text + '"',
+      'ok',
+      matched ? 'SENT' : 'PC'
+    );
+    offlineCmdInputEl.value = '';
+    haptic(14);
+  }
+  if (btnOfflineCmdSendEl) {
+    btnOfflineCmdSendEl.addEventListener('click', submitOfflineTextCommand);
+  }
+  if (offlineCmdInputEl) {
+    offlineCmdInputEl.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitOfflineTextCommand();
+      }
+    });
+  }
+
   window.addEventListener('pagehide', function() {
     stopMic();
     stopDpadRepeat();
@@ -1950,14 +2088,20 @@ export function getControllerHtml(): string {
     tplFilterMode: 'match',
     multiLayerMode: false,
     multiPhotoMode: false,
+    smartObject: true,
+    autoClip: true,
+    layoutQuery: '',
+    pageLimit: 60,
     selectedLayerOrder: [],
     selectedPhotoOrder: []
   };
+  var WS_PAGE_SIZE = 60;
   var wsItemsLoaded = false;
   var wsToastTimer = null;
   var wsSheetTitleEl = document.getElementById('wsSheetTitle');
   var wsBoxBadgeEl = document.getElementById('wsBoxBadge');
   var btnWsFillSheet = document.getElementById('btnWsFillSheet');
+  var btnWsDeleteLayer = document.getElementById('btnWsDeleteLayer');
   var wsStageWrapEl = document.getElementById('wsStageWrap');
   var wsSheetEl = document.getElementById('wsSheet');
   var wsSheetImgEl = document.getElementById('wsSheetImg');
@@ -1969,6 +2113,12 @@ export function getControllerHtml(): string {
   var btnWsRefresh = document.getElementById('btnWsRefresh');
   var btnWsMultiPhoto = document.getElementById('btnWsMultiPhoto');
   var wsFilterBarEl = document.getElementById('wsFilterBar');
+  var wsToolsRowEl = document.getElementById('wsToolsRow');
+  var btnWsSmartObj = document.getElementById('btnWsSmartObj');
+  var btnWsSelectUnused = document.getElementById('btnWsSelectUnused');
+  var btnWsClearPhotos = document.getElementById('btnWsClearPhotos');
+  var btnWsUsedToFolder = document.getElementById('btnWsUsedToFolder');
+  var btnWsSelToNotUsed = document.getElementById('btnWsSelToNotUsed');
   var wsTplFilterBarEl = document.getElementById('wsTplFilterBar');
   var wsTplMatchHintEl = document.getElementById('wsTplMatchHint');
   var wsBatchBarEl = document.getElementById('wsBatchBar');
@@ -1988,17 +2138,7 @@ export function getControllerHtml(): string {
 
   function sendWsAction(payload) {
     var packet = Object.assign({ t: 'ws_action' }, payload);
-    if (ws && wsOpen && ws.readyState === 1) {
-      try {
-        ws.send(JSON.stringify(packet));
-        return;
-      } catch(e) {}
-    }
-    fetch('/api/controller/action', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    }).catch(function(){});
+    sendPacket(packet);
   }
 
   function updateWsPreview(url) {
@@ -2069,13 +2209,18 @@ export function getControllerHtml(): string {
     var imgCount = wsState.images.length;
     var layCount = wsState.layouts.length;
     var psdCount = wsState.psds.length;
-    var used = 0;
-    for (var i = 0; i < imgCount; i++) if (wsState.images[i].isUsed) used++;
-    var unused = imgCount - used;
+    var redC = 0, yellowC = 0, landC = 0, freeC = 0, usedC = 0;
+    for (var i = 0; i < imgCount; i++) {
+      var im = wsState.images[i];
+      if (im.isUsed) usedC++; else freeC++;
+      if (im.border === 'red') redC++;
+      else if (im.border === 'yellow' || im.orientation === 'portrait') yellowC++;
+      else landC++;
+    }
     var selC = getSelectedPhotoOrientCounts();
     var boxC = getActiveBoxCounts();
 
-    wsBoxBadgeEl.textContent = 'Boxes: ' + boxC.portrait + 'P · ' + boxC.landscape + 'L';
+    wsBoxBadgeEl.textContent = 'Sheet Boxes: ' + boxC.total + ' (' + boxC.portrait + 'P · ' + boxC.landscape + 'L)';
     btnWsFillSheet.disabled = boxC.total === 0;
 
     var stabs = document.querySelectorAll('.ws-subtab[data-wstab]');
@@ -2091,8 +2236,10 @@ export function getControllerHtml(): string {
       var fv = fbtns[f].getAttribute('data-wsfilter');
       fbtns[f].classList.toggle('active', fv === wsState.filter);
       if (fv === 'all') fbtns[f].textContent = 'All (' + imgCount + ')';
-      if (fv === 'unused') fbtns[f].textContent = 'Not Used (' + unused + ')';
-      if (fv === 'used') fbtns[f].textContent = 'Used (' + used + ')';
+      if (fv === 'red') fbtns[f].textContent = 'Red (' + redC + ')';
+      if (fv === 'yellow') fbtns[f].textContent = 'Yellow (' + yellowC + ')';
+      if (fv === 'landscape') fbtns[f].textContent = 'Landscape (' + landC + ')';
+      if (fv === 'free') fbtns[f].textContent = 'Free (' + freeC + ')';
     }
     var tfbtns = document.querySelectorAll('.ws-fbtn[data-wstplfilter]');
     for (var tf = 0; tf < tfbtns.length; tf++) {
@@ -2102,27 +2249,35 @@ export function getControllerHtml(): string {
     wsTplMatchHintEl.textContent = 'Sel: ' + selC.portrait + 'P · ' + selC.landscape + 'L';
     btnWsMultiPhoto.style.display = wsState.activeSubTab === 'images' ? 'inline-flex' : 'none';
     wsFilterBarEl.style.display = wsState.activeSubTab === 'images' ? 'flex' : 'none';
+    wsToolsRowEl.style.display = wsState.activeSubTab === 'images' ? 'flex' : 'none';
     wsTplFilterBarEl.style.display = (wsState.activeSubTab === 'layouts' || wsState.activeSubTab === 'psds') ? 'flex' : 'none';
+    btnWsSmartObj.classList.toggle('active', !!wsState.smartObject);
+    btnWsSmartObj.textContent = wsState.smartObject ? 'Smart Obj: ON' : 'Smart Obj: OFF';
+    btnWsUsedToFolder.disabled = usedC === 0;
+    btnWsSelectUnused.disabled = freeC === 0;
   }
 
   function renderWsBatchBar() {
     var np = wsState.selectedPhotoOrder.length;
     var nl = wsState.selectedLayerOrder.length;
-    var show = wsState.activeSubTab === 'images' && (np > 0 || nl > 1);
+    var show = wsState.activeSubTab === 'images' && np > 0;
     wsBatchBarEl.classList.toggle('show', show);
     btnWsMultiLayer.classList.toggle('active', wsState.multiLayerMode);
     btnWsClearLayers.style.display = nl > 0 ? 'inline-flex' : 'none';
+    btnWsDeleteLayer.disabled = nl === 0;
     btnWsMultiPhoto.classList.toggle('active', wsState.multiPhotoMode);
-    btnWsBatchClip.textContent = 'Clip ' + np + ' to ' + nl + ' Layer' + (nl === 1 ? '' : 's');
-    btnWsBatchClip.disabled = !(np > 0 && nl > 0 && np === nl);
+    btnWsBatchClip.textContent = nl > 0 ? ('Clip ' + np + ' → ' + nl) : ('Clip Selected (' + np + ')');
+    btnWsBatchClip.disabled = np === 0;
     btnWsMarkUsed.disabled = np === 0;
     btnWsMarkUnused.disabled = np === 0;
+    btnWsClearPhotos.disabled = np === 0;
+    btnWsSelToNotUsed.disabled = np === 0;
   }
 
   function renderWsSheet() {
     wsSheetTitleEl.textContent = wsState.sheet.title || 'Sheet';
     var boxC = getActiveBoxCounts();
-    wsBoxBadgeEl.textContent = 'Boxes: ' + boxC.portrait + 'P · ' + boxC.landscape + 'L';
+    wsBoxBadgeEl.textContent = 'Sheet Boxes: ' + boxC.total + ' (' + boxC.portrait + 'P · ' + boxC.landscape + 'L)';
     btnWsFillSheet.disabled = boxC.total === 0;
     fitWsSheetBox();
     var layers = wsState.sheet.layers || [];
@@ -2337,8 +2492,10 @@ export function getControllerHtml(): string {
 
     if (wsState.activeSubTab === 'images') {
       var list = wsState.images.filter(function(im) {
-        if (wsState.filter === 'used') return im.isUsed;
-        if (wsState.filter === 'unused') return !im.isUsed;
+        if (wsState.filter === 'red') return im.border === 'red';
+        if (wsState.filter === 'yellow') return im.border === 'yellow' || (im.border !== 'red' && im.orientation === 'portrait');
+        if (wsState.filter === 'landscape') return im.border !== 'red' && im.border !== 'yellow' && im.orientation !== 'portrait';
+        if (wsState.filter === 'free') return !im.isUsed;
         return true;
       });
       if (list.length === 0) {
@@ -2351,7 +2508,8 @@ export function getControllerHtml(): string {
       }
       var grid = document.createElement('div');
       grid.className = 'ws-img-grid';
-      for (var i = 0; i < list.length; i++) {
+      var renderCount = Math.min(list.length, wsState.pageLimit || WS_PAGE_SIZE);
+      for (var i = 0; i < renderCount; i++) {
         (function(im) {
           var card = document.createElement('div');
           var ord = selOrderMap[im.id] || 0;
@@ -2417,32 +2575,103 @@ export function getControllerHtml(): string {
         })(list[i]);
       }
       wsGridContentEl.appendChild(grid);
+      if (list.length > renderCount) {
+        var remaining = list.length - renderCount;
+        var moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'ws-load-more';
+        moreBtn.textContent = 'Load More (' + remaining + ' remaining)';
+        moreBtn.addEventListener('click', function() {
+          wsState.pageLimit = (wsState.pageLimit || WS_PAGE_SIZE) + WS_PAGE_SIZE;
+          renderWsDock();
+        });
+        wsGridContentEl.appendChild(moreBtn);
+      }
       return;
     }
 
     if (wsState.activeSubTab === 'layouts') {
+      var lBar = document.createElement('div');
+      lBar.className = 'ws-layout-toolbar';
+      var lSearch = document.createElement('input');
+      lSearch.type = 'search';
+      lSearch.className = 'ws-layout-search';
+      lSearch.placeholder = 'Filter layouts…';
+      lSearch.value = wsState.layoutQuery || '';
+      lSearch.addEventListener('input', function() {
+        wsState.layoutQuery = lSearch.value;
+        var pos = lSearch.selectionStart || lSearch.value.length;
+        if (window.__wsLayoutSearchTimer) clearTimeout(window.__wsLayoutSearchTimer);
+        window.__wsLayoutSearchTimer = setTimeout(function() {
+          renderWsDock();
+          var nextInput = wsGridContentEl.querySelector('.ws-layout-search');
+          if (nextInput) {
+            nextInput.focus();
+            try { nextInput.setSelectionRange(pos, pos); } catch(e) {}
+          }
+        }, 120);
+      });
+      lBar.appendChild(lSearch);
+
+      var bAll = document.createElement('button');
+      bAll.type = 'button';
+      bAll.className = 'ws-autoclip-btn' + (wsState.tplFilterMode === 'all' ? ' active' : '');
+      bAll.textContent = 'All';
+      bAll.addEventListener('click', function() { wsState.tplFilterMode = 'all'; renderWsDock(); });
+      lBar.appendChild(bAll);
+
+      var bMatch = document.createElement('button');
+      bMatch.type = 'button';
+      bMatch.className = 'ws-autoclip-btn' + (wsState.tplFilterMode === 'match' ? ' active' : '');
+      bMatch.textContent = 'Match';
+      bMatch.addEventListener('click', function() { wsState.tplFilterMode = 'match'; renderWsDock(); });
+      lBar.appendChild(bMatch);
+
+      var bAutoClip = document.createElement('button');
+      bAutoClip.type = 'button';
+      bAutoClip.className = 'ws-autoclip-btn' + (wsState.autoClip !== false ? ' active' : '');
+      bAutoClip.textContent = wsState.autoClip !== false ? 'Auto Clip: ON' : 'Auto Clip: OFF';
+      bAutoClip.addEventListener('click', function() {
+        wsState.autoClip = !(wsState.autoClip !== false);
+        sendWsAction({ action: 'toggle_auto_clip', value: wsState.autoClip });
+        showWsToast('Auto Clip ' + (wsState.autoClip ? 'ON' : 'OFF'));
+        haptic(10);
+        renderWsDock();
+      });
+      lBar.appendChild(bAutoClip);
+      wsGridContentEl.appendChild(lBar);
+
       if (wsState.layouts.length === 0) {
-        wsGridContentEl.innerHTML = '<div class="ws-empty">No Layouts loaded on PC Studio yet.</div>';
+        var empL = document.createElement('div');
+        empL.className = 'ws-empty';
+        empL.textContent = 'No Layouts loaded on PC Studio yet.';
+        wsGridContentEl.appendChild(empL);
         return;
       }
       var selCL = getSelectedPhotoOrientCounts();
       var shownLayouts = wsState.layouts;
       if (wsState.tplFilterMode === 'match') {
-        if (selCL.total === 0) {
-          wsGridContentEl.innerHTML = '<div class="ws-empty">Select images to filter matching Layouts<br/><button type="button" id="btnWsShowAllLay" class="ws-act-btn" style="margin-top:8px;">Show All (' + wsState.layouts.length + ')</button></div>';
-          var bAL = document.getElementById('btnWsShowAllLay');
-          if (bAL) bAL.addEventListener('click', function() { wsState.tplFilterMode = 'all'; renderWsDock(); });
-          return;
+        if (selCL.total > 0) {
+          shownLayouts = shownLayouts.filter(function(lo) {
+            return (lo.portraitCount || 0) === selCL.portrait && (lo.landscapeCount || 0) === selCL.landscape;
+          });
         }
-        shownLayouts = wsState.layouts.filter(function(lo) {
-          return (lo.portraitCount || 0) === selCL.portrait && (lo.landscapeCount || 0) === selCL.landscape;
+      }
+      var q = String(wsState.layoutQuery || '').trim().toLowerCase();
+      if (q) {
+        shownLayouts = shownLayouts.filter(function(lo) {
+          return String(lo.name || '').toLowerCase().indexOf(q) >= 0 ||
+            ((lo.portraitCount || 0) + 'p ' + (lo.landscapeCount || 0) + 'l').indexOf(q) >= 0;
         });
-        if (shownLayouts.length === 0) {
-          wsGridContentEl.innerHTML = '<div class="ws-empty">No Layout matches ' + selCL.portrait + 'P · ' + selCL.landscape + 'L<br/><button type="button" id="btnWsShowAllLay" class="ws-act-btn" style="margin-top:8px;">Show All (' + wsState.layouts.length + ')</button></div>';
-          var bAL2 = document.getElementById('btnWsShowAllLay');
-          if (bAL2) bAL2.addEventListener('click', function() { wsState.tplFilterMode = 'all'; renderWsDock(); });
-          return;
-        }
+      }
+      if (shownLayouts.length === 0) {
+        var noM = document.createElement('div');
+        noM.className = 'ws-empty';
+        noM.innerHTML = 'No matching layouts<br/><button type="button" id="btnWsShowAllLay" class="ws-act-btn" style="margin-top:8px;">Show All (' + wsState.layouts.length + ')</button>';
+        wsGridContentEl.appendChild(noM);
+        var bAL2 = document.getElementById('btnWsShowAllLay');
+        if (bAL2) bAL2.addEventListener('click', function() { wsState.tplFilterMode = 'all'; wsState.layoutQuery = ''; renderWsDock(); });
+        return;
       }
       var lGrid = document.createElement('div');
       lGrid.className = 'ws-tpl-grid';
@@ -2450,11 +2679,53 @@ export function getControllerHtml(): string {
         (function(lo) {
           var card = document.createElement('div');
           card.className = 'ws-tpl-card';
-          card.innerHTML = '<img class="ws-tpl-thumb" loading="lazy" decoding="async" src="' + escapeHtml(lo.thumbUrl) + '" alt="" />' +
-            '<div class="ws-tpl-meta"><span class="ws-tpl-name">' + escapeHtml(lo.name) + '</span>' +
-            '<span class="ws-tpl-slots">' + (lo.portraitCount || 0) + 'P·' + (lo.landscapeCount || 0) + 'L</span></div>';
+          var loImg = document.createElement('img');
+          loImg.className = 'ws-tpl-thumb';
+          loImg.loading = 'lazy';
+          loImg.decoding = 'async';
+          loImg.alt = lo.name || '';
+          loImg.src = lo.thumbUrl;
+          loImg.addEventListener('error', function() {
+            if (!loImg.dataset.retried) {
+              loImg.dataset.retried = '1';
+              setTimeout(function() {
+                loImg.src = lo.thumbUrl + (lo.thumbUrl.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now();
+              }, 700);
+            }
+          });
+          card.appendChild(loImg);
+          var loMeta = document.createElement('div');
+          loMeta.className = 'ws-tpl-meta';
+          loMeta.innerHTML = '<span class="ws-tpl-name">' + escapeHtml(lo.name) + '</span>' +
+            '<span class="ws-tpl-slots">' + (lo.portraitCount || 0) + 'P·' + (lo.landscapeCount || 0) + 'L</span>';
+          card.appendChild(loMeta);
+          var acts = document.createElement('div');
+          acts.className = 'ws-tpl-actions';
+          var leftBtn = document.createElement('button');
+          leftBtn.type = 'button';
+          leftBtn.className = 'ws-tpl-side-btn';
+          leftBtn.textContent = '◄ Left';
+          leftBtn.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+            sendWsAction({ action: 'apply_layout', layoutId: lo.id, side: 'left', autoClip: wsState.autoClip !== false });
+            showWsToast('Left: ' + lo.name);
+            haptic(14);
+          });
+          var rightBtn = document.createElement('button');
+          rightBtn.type = 'button';
+          rightBtn.className = 'ws-tpl-side-btn';
+          rightBtn.textContent = 'Right ►';
+          rightBtn.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+            sendWsAction({ action: 'apply_layout', layoutId: lo.id, side: 'right', autoClip: wsState.autoClip !== false });
+            showWsToast('Right: ' + lo.name);
+            haptic(14);
+          });
+          acts.appendChild(leftBtn);
+          acts.appendChild(rightBtn);
+          card.appendChild(acts);
           bindTouchDrag(card, 'layout', lo, function() {
-            sendWsAction({ action: 'apply_layout', layoutId: lo.id });
+            sendWsAction({ action: 'apply_layout', layoutId: lo.id, side: builderSide || 'left', autoClip: wsState.autoClip !== false });
             showWsToast('Applied layout: ' + lo.name);
             haptic(14);
           });
@@ -2495,9 +2766,26 @@ export function getControllerHtml(): string {
         (function(ps) {
           var card = document.createElement('div');
           card.className = 'ws-tpl-card';
-          card.innerHTML = '<img class="ws-tpl-thumb" loading="lazy" decoding="async" src="' + escapeHtml(ps.thumbUrl) + '" alt="" />' +
-            '<div class="ws-tpl-meta"><span class="ws-tpl-name">' + escapeHtml(ps.name) + '</span>' +
-            '<span class="ws-tpl-slots">' + (ps.portraitCount || 0) + 'P·' + (ps.landscapeCount || 0) + 'L</span></div>';
+          var psImg = document.createElement('img');
+          psImg.className = 'ws-tpl-thumb ws-psd-thumb';
+          psImg.loading = 'lazy';
+          psImg.decoding = 'async';
+          psImg.alt = ps.name || '';
+          psImg.src = ps.thumbUrl;
+          psImg.addEventListener('error', function() {
+            if (!psImg.dataset.retried) {
+              psImg.dataset.retried = '1';
+              setTimeout(function() {
+                psImg.src = ps.thumbUrl + (ps.thumbUrl.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now();
+              }, 700);
+            }
+          });
+          card.appendChild(psImg);
+          var psMeta = document.createElement('div');
+          psMeta.className = 'ws-tpl-meta';
+          psMeta.innerHTML = '<span class="ws-tpl-name">' + escapeHtml(ps.name) + '</span>' +
+            '<span class="ws-tpl-slots">' + (ps.portraitCount || 0) + 'P·' + (ps.landscapeCount || 0) + 'L</span>';
+          card.appendChild(psMeta);
           bindTouchDrag(card, 'psd', ps, function() {
             sendWsAction({ action: 'open_psd', psdId: ps.id });
             showWsToast('Opening Untitled from ' + ps.name);
@@ -2521,23 +2809,83 @@ export function getControllerHtml(): string {
       wsState.listVersion = data.listVersion || 0;
       if (data.previewUrl) updateWsPreview(data.previewUrl);
 
+      if (typeof data.smartObject === 'boolean') {
+        wsState.smartObject = data.smartObject;
+      }
+      if (typeof data.autoClip === 'boolean') {
+        wsState.autoClip = data.autoClip;
+      }
+      if (data.bgHistory && typeof data.bgHistory === 'object') {
+        wsState.bgHistory = data.bgHistory;
+        if (document.getElementById('panel-studio').classList.contains('active')) {
+          renderStudioList();
+        }
+      }
       if (Array.isArray(data.selectedLayerIds)) {
         wsState.selectedLayerOrder = data.selectedLayerIds.slice();
       }
-      // Keep local photo selection order valid against current image list
+      // Keep local photo selection order valid against current image list & sync from PC if provided
       var validSet = {};
       for (var i = 0; i < wsState.images.length; i++) validSet[wsState.images[i].id] = true;
-      wsState.selectedPhotoOrder = wsState.selectedPhotoOrder.filter(function(id) { return validSet[id]; });
+      if (Array.isArray(data.selectedPhotoIds) && data.selectedPhotoIds.length > 0) {
+        wsState.selectedPhotoOrder = data.selectedPhotoIds.filter(function(id) { return validSet[id]; });
+      } else {
+        wsState.selectedPhotoOrder = wsState.selectedPhotoOrder.filter(function(id) { return validSet[id]; });
+      }
 
       if (forceRender || document.getElementById('panel-workspace').classList.contains('active')) {
         renderWsSheet();
         renderWsDock();
       }
+      if (!wsState.previewUrl) {
+        fetch('/api/controller/state').then(function(rs) { return rs.json(); }).then(function(st) {
+          if (!st || !st.ok) return;
+          if (st.previewUrl) updateWsPreview(st.previewUrl);
+          if (st.bgHistory && typeof st.bgHistory === 'object') {
+            wsState.bgHistory = st.bgHistory;
+            if (document.getElementById('panel-studio').classList.contains('active')) {
+              renderStudioList();
+            }
+          }
+          if (st.sheet && (!wsState.sheet || !wsState.sheet.layers || wsState.sheet.layers.length === 0)) {
+            wsState.sheet = st.sheet;
+            renderWsSheet();
+          }
+        }).catch(function(){});
+      }
     }).catch(function(){});
   }
 
+  // Offline HTTP auto-refresh safety net for mobile Chrome (keeps Canvas tab & BG history live without WS)
+  setInterval(function() {
+    var wsPanelActive = document.getElementById('panel-workspace').classList.contains('active');
+    var studioPanelActive = document.getElementById('panel-studio').classList.contains('active');
+    if (wsPanelActive && !wsOpen) {
+      fetchWsItems(true);
+    } else if (studioPanelActive && !wsOpen) {
+      fetch('/api/controller/state').then(function(r) { return r.json(); }).then(function(st) {
+        if (st && st.ok && st.bgHistory) {
+          wsState.bgHistory = st.bgHistory;
+          renderStudioList();
+        }
+      }).catch(function(){});
+    }
+  }, 2400);
+
   function handleWsItemsSync(msg) {
     if (msg.sheet) wsState.sheet = msg.sheet;
+    if (typeof msg.smartObject === 'boolean') {
+      wsState.smartObject = msg.smartObject;
+    }
+    if (typeof msg.autoClip === 'boolean') {
+      wsState.autoClip = msg.autoClip;
+    }
+    if (msg.bgHistory && typeof msg.bgHistory === 'object') {
+      wsState.bgHistory = msg.bgHistory;
+      if (document.getElementById('panel-studio').classList.contains('active')) {
+        renderStudioList();
+      }
+    }
     if (Array.isArray(msg.selectedLayerIds)) {
       wsState.selectedLayerOrder = msg.selectedLayerIds.slice();
     }
@@ -2550,6 +2898,7 @@ export function getControllerHtml(): string {
     }
     if (document.getElementById('panel-workspace').classList.contains('active')) {
       renderWsSheet();
+      renderWsSubTabCounts();
       renderWsBatchBar();
     }
   }
@@ -2583,11 +2932,72 @@ export function getControllerHtml(): string {
     showWsToast(wsState.multiPhotoMode ? 'Pick N images in order (1, 2, 3...)' : 'Single photo pick');
     haptic(10);
   });
+  btnWsDeleteLayer.addEventListener('click', function() {
+    var lIds = wsState.selectedLayerOrder.slice();
+    if (lIds.length === 0) {
+      showWsToast('Select a layer on the canvas first');
+      return;
+    }
+    sendWsAction({ action: 'delete_selected', layerIds: lIds });
+    showWsToast('Deleting selected layer' + (lIds.length > 1 ? 's' : '') + '...');
+    haptic(18);
+  });
+  btnWsSmartObj.addEventListener('click', function() {
+    wsState.smartObject = !wsState.smartObject;
+    sendWsAction({ action: 'toggle_smart_object', enabled: wsState.smartObject });
+    renderWsSubTabCounts();
+    showWsToast('Smart Object clipping ' + (wsState.smartObject ? 'ON' : 'OFF'));
+    haptic(10);
+  });
+  btnWsSelectUnused.addEventListener('click', function() {
+    var unused = [];
+    for (var i = 0; i < wsState.images.length; i++) {
+      if (!wsState.images[i].isUsed) unused.push(wsState.images[i].id);
+    }
+    wsState.selectedPhotoOrder = unused;
+    sendWsAction({ action: 'select_all_unused' });
+    renderWsDock();
+    showWsToast('Selected ' + unused.length + ' unused photo(s)');
+    haptic(12);
+  });
+  btnWsClearPhotos.addEventListener('click', function() {
+    wsState.selectedPhotoOrder = [];
+    sendWsAction({ action: 'clear_photo_selection' });
+    renderWsDock();
+    haptic(8);
+  });
+  btnWsUsedToFolder.addEventListener('click', function() {
+    sendWsAction({ action: 'move_used_to_folder' });
+    showWsToast('Moving used photos to folder...');
+    haptic(16);
+  });
+  btnWsSelToNotUsed.addEventListener('click', function() {
+    var pIds = wsState.selectedPhotoOrder.slice();
+    if (pIds.length === 0) {
+      showWsToast('Select photos first');
+      return;
+    }
+    sendWsAction({ action: 'move_selected_to_not_used', photoIds: pIds });
+    wsState.selectedPhotoOrder = [];
+    renderWsDock();
+    showWsToast('Moving ' + pIds.length + ' to not used folder...');
+    haptic(16);
+  });
   btnWsBatchClip.addEventListener('click', function() {
     var pIds = wsState.selectedPhotoOrder.slice();
     var lIds = wsState.selectedLayerOrder.slice();
-    if (pIds.length === 0 || pIds.length !== lIds.length) {
-      showWsToast('Select equal images & layers to batch clip');
+    if (pIds.length === 0) {
+      showWsToast('Select images first to clip');
+      return;
+    }
+    if (lIds.length === 0) {
+      sendWsAction({ action: 'fill_sheet', photoIds: pIds });
+      showWsToast('Auto-clipping ' + pIds.length + ' selected photo(s)...');
+      haptic(20);
+      return;
+    }
+    if (pIds.length !== lIds.length) {
+      showWsToast('Select equal images & layers (' + pIds.length + ' vs ' + lIds.length + ')');
       return;
     }
     sendWsAction({ action: 'batch_clip', photoIds: pIds, layerIds: lIds });
@@ -2638,6 +3048,7 @@ export function getControllerHtml(): string {
   for (var wf = 0; wf < wsFilterBtns.length; wf++) {
     wsFilterBtns[wf].addEventListener('click', function() {
       wsState.filter = this.getAttribute('data-wsfilter');
+      wsState.pageLimit = WS_PAGE_SIZE;
       renderWsDock();
       haptic(6);
     });

@@ -25,26 +25,6 @@ export const DEFAULT_CONTROLLER_STUDIO_ITEMS: ControllerStudioItem[] = [
     accent: 'amber',
   },
   {
-    id: 'loaded_layouts',
-    label: 'Loaded Layouts',
-    subtitle: 'Quick pick & insert studio layout',
-    kind: 'section',
-    visible: true,
-    actionType: 'layouts_section',
-    actionValue: 'loaded_layouts',
-    accent: 'default',
-  },
-  {
-    id: 'images_clip',
-    label: 'Images & Clip',
-    subtitle: 'Open Images, Next/Prev, Clip Serial',
-    kind: 'section',
-    visible: true,
-    actionType: 'images_section',
-    actionValue: 'images_clip',
-    accent: 'sky',
-  },
-  {
     id: 'new_sheet',
     label: 'New Sheet',
     subtitle: 'Auto-create sheet',
@@ -86,12 +66,12 @@ export const DEFAULT_CONTROLLER_STUDIO_ITEMS: ControllerStudioItem[] = [
   },
   {
     id: 'save_psd',
-    label: 'Save PSD',
+    label: 'Save Sheet',
     subtitle: 'Ctrl + S',
     kind: 'action',
     visible: true,
-    actionType: 'combo',
-    actionValue: 'ctrl:s',
+    actionType: 'voice',
+    actionValue: 'save_sheet',
     accent: 'default',
   },
   {
@@ -120,8 +100,8 @@ export const DEFAULT_CONTROLLER_STUDIO_ITEMS: ControllerStudioItem[] = [
     subtitle: 'Ctrl + Z',
     kind: 'action',
     visible: true,
-    actionType: 'combo',
-    actionValue: 'ctrl:z',
+    actionType: 'voice',
+    actionValue: 'undo',
     accent: 'default',
   },
   {
@@ -130,8 +110,8 @@ export const DEFAULT_CONTROLLER_STUDIO_ITEMS: ControllerStudioItem[] = [
     subtitle: 'Ctrl + T',
     kind: 'action',
     visible: true,
-    actionType: 'combo',
-    actionValue: 'ctrl:t',
+    actionType: 'voice',
+    actionValue: 'free_transform',
     accent: 'default',
   },
   {
@@ -158,6 +138,13 @@ export function normalizeControllerStudioLayout(input: unknown): ControllerStudi
     const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : '';
     const label = typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : '';
     if (!id || !label || seen.has(id)) continue;
+    // Completely remove deprecated Loaded Layouts and Images & Clip sections from saved layouts
+    if (
+      id === 'loaded_layouts' ||
+      id === 'images_clip' ||
+      obj.actionType === 'layouts_section' ||
+      obj.actionType === 'images_section'
+    ) continue;
     seen.add(id);
     const kind = obj.kind === 'section' || obj.kind === 'custom' ? obj.kind : 'action';
     const validActionTypes: ControllerStudioActionType[] = [
@@ -169,9 +156,21 @@ export function normalizeControllerStudioLayout(input: unknown): ControllerStudi
       'layouts_section',
       'images_section',
     ];
-    const actionType: ControllerStudioActionType = validActionTypes.includes(obj.actionType as ControllerStudioActionType)
+    let actionType: ControllerStudioActionType = validActionTypes.includes(obj.actionType as ControllerStudioActionType)
       ? (obj.actionType as ControllerStudioActionType)
       : 'voice';
+    let actionValue = typeof obj.actionValue === 'string' ? obj.actionValue.trim().slice(0, 120) : id;
+    // Migrate legacy OS-combo studio triggers to reliable app-level voice actions
+    if (id === 'save_psd' && actionType === 'combo') {
+      actionType = 'voice';
+      actionValue = 'save_sheet';
+    } else if (id === 'undo' && actionType === 'combo') {
+      actionType = 'voice';
+      actionValue = 'undo';
+    } else if (id === 'free_transform' && actionType === 'combo') {
+      actionType = 'voice';
+      actionValue = 'free_transform';
+    }
     out.push({
       id,
       label: label.slice(0, 60),
@@ -179,7 +178,7 @@ export function normalizeControllerStudioLayout(input: unknown): ControllerStudi
       kind,
       visible: obj.visible !== false,
       actionType,
-      actionValue: typeof obj.actionValue === 'string' ? obj.actionValue.trim().slice(0, 120) : id,
+      actionValue,
       accent:
         obj.accent === 'green' || obj.accent === 'amber' || obj.accent === 'sky'
           ? obj.accent

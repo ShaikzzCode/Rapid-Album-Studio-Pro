@@ -55,7 +55,7 @@ export interface RapidElectronBridge {
   ) => Promise<{ ok: boolean; data?: Uint8Array; error?: string }>;
   openPath?: (targetPath: string) => Promise<{ ok: boolean; error?: string }>;
   copyImageToClipboard?: (
-    data: ArrayBuffer | Uint8Array
+    data: string | ArrayBuffer | Uint8Array
   ) => Promise<{ ok: boolean; error?: string }>;
   confirmExit?: () => Promise<{ ok: boolean }>;
   onCloseRequested?: (cb: () => void) => () => void;
@@ -83,6 +83,73 @@ export interface RapidElectronBridge {
   saveAppSettings?: (
     patch: Partial<RapidDiskSettings>
   ) => Promise<{ ok: boolean; filePath?: string; error?: string }>;
+  getSystemInfo?: () => Promise<{
+    totalMemMb: number;
+    freeMemMb: number;
+    idealMinMb: number;
+    idealMaxMb: number;
+    gpuName?: string;
+    platform?: string;
+  }>;
+  getSystemPerformance?: () => Promise<{
+    totalMemMb: number;
+    freeMemMb: number;
+    idealMinMb: number;
+    idealMaxMb: number;
+    gpuName?: string;
+    platform?: string;
+  }>;
+  trackThumbDir?: (dirPath: string) => Promise<{ ok: boolean; thumbDir?: string }>;
+  generateThumbsBatch?: (args: {
+    dir: string;
+    items: Array<{ name: string; mtime: number; size: number }>;
+    maxSize?: number;
+  }) => Promise<{
+    ok: boolean;
+    dir?: string;
+    concurrency?: number;
+    ready: Record<string, string>;
+    remaining: Array<{ name: string; mtime: number; size: number }>;
+    processedCount?: number;
+    total?: number;
+    error?: string;
+  }>;
+  onThumbsProgress?: (cb: (progress: { done: number; total: number }) => void) => () => void;
+  listRapidWorkPsds?: (dirPath: string) => Promise<{
+    ok: boolean;
+    rapidWorkDir: string;
+    files: Array<{ name: string; path: string; size: number; mtime: number }>;
+    error?: string;
+  }>;
+  detectPhotoshopPath?: (customPath?: string) => Promise<{ ok: boolean; path: string; platform: string }>;
+  enterPhotoshopMode?: (opts?: { exePath?: string }) => Promise<{
+    ok: boolean;
+    launched?: boolean;
+    exePath?: string;
+    platform?: string;
+    error?: string;
+  }>;
+  exitPhotoshopMode?: () => Promise<{ ok: boolean; error?: string }>;
+  setIgnoreMouseEvents?: (ignore: boolean) => Promise<{ ok: boolean }>;
+  runPhotoshopCommand?: (payload: Record<string, unknown>) => Promise<{
+    ok: boolean;
+    error?: string;
+    usedPaths?: string[];
+    clippedPaths?: string[];
+    created?: string[];
+    doc?: {
+      hasDoc: boolean;
+      name: string;
+      width: number;
+      height: number;
+      dpi: number;
+      layerCount: number;
+      activeLayerName: string;
+    };
+  }>;
+  minimizeWindow?: () => Promise<{ ok: boolean }>;
+  toggleMaximizeWindow?: () => Promise<{ ok: boolean; maximized?: boolean }>;
+  closeWindow?: () => Promise<{ ok: boolean }>;
 }
 
 export interface RapidDiskSettings {

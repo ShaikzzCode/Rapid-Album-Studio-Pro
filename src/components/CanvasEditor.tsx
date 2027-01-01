@@ -9,6 +9,7 @@ import {
   FolderOpen,
   Maximize2,
   Move,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -272,6 +273,10 @@ interface CanvasEditorProps {
   ) => void;
   onEditSmartObjectContents?: (layerId: string) => void;
   onRasterizeSmartObject?: (layerId: string) => void;
+  onRefreshCanvas?: () => void;
+  rapidWorkPsds?: Array<{ name: string; path: string; size?: number; mtime?: number }>;
+  onOpenRapidWorkPsd?: (filePath: string, fileName: string) => void;
+  onRefreshRapidWorkList?: () => void;
 }
 
 type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -295,6 +300,13 @@ interface InteractionState {
       lockedRect?: { x: number; y: number; width: number; height: number };
     }
   >;
+  dragDomEls?: HTMLElement[];
+  selDomEls?: HTMLElement[];
+  photoDomEls?: HTMLElement[];
+  pendingCommit?:
+    | { kind: 'layer'; id: string; patch: Partial<AlbumLayer> }
+    | { kind: 'batch'; moves: Array<{ id: string; x: number; y: number }> }
+    | { kind: 'group'; updates: Array<{ id: string; patch: Partial<AlbumLayer> }> };
   hasDragged?: boolean;
   changed?: boolean;
 }
@@ -328,20 +340,68 @@ function rgbToHex(r: number, g: number, b: number): string {
   return `#${h(r)}${h(g)}${h(b)}`;
 }
 
-// Fast image cache for instant Alt+Click eyedropper color sampling
-const eyedropperImgCache = new Map<string, HTMLImageElement>();
+// Bounded LRU decoded image cache shared across eyedropper, brush canvases, masks, and smart select
+const MAX_DECODED_IMG_CACHE = 60;
+const decodedImgCache = new Map<string, HTMLImageElement>();
+const decodedImgPending = new Map<string, Promise<HTMLImageElement | null>>();
+
+function touchDecodedImgCache(src: string, img: HTMLImageElement) {
+  decodedImgCache.delete(src);
+  decodedImgCache.set(src, img);
+  while (decodedImgCache.size > MAX_DECODED_IMG_CACHE) {
+    const oldestKey = decodedImgCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    decodedImgCache.delete(oldestKey);
+  }
+}
+
 function getCachedImgSync(src: string): HTMLImageElement | null {
-  const existing = eyedropperImgCache.get(src);
-  if (existing && existing.complete && existing.naturalWidth > 0) return existing;
-  if (!existing) {
+  const existing = decodedImgCache.get(src);
+  if (existing && existing.complete && existing.naturalWidth > 0) {
+    touchDecodedImgCache(src, existing);
+    return existing;
+  }
+  if (!existing && !decodedImgPending.has(src)) {
+    void getCachedImgAsync(src);
+  }
+  return null;
+}
+
+function getCachedImgAsync(src: string): Promise<HTMLImageElement | null> {
+  const existing = decodedImgCache.get(src);
+  if (existing && existing.complete && existing.naturalWidth > 0) {
+    touchDecodedImgCache(src, existing);
+    return Promise.resolve(existing);
+  }
+  const inflight = decodedImgPending.get(src);
+  if (inflight) return inflight;
+  const p = new Promise<HTMLImageElement | null>((resolve) => {
     const img = new Image();
+    img.decoding = 'async';
     if (!src.startsWith('blob:') && !src.startsWith('data:')) {
       img.crossOrigin = 'anonymous';
     }
+    const done = (ok: boolean) => {
+      decodedImgPending.delete(src);
+      if (ok && img.naturalWidth > 0) {
+        touchDecodedImgCache(src, img);
+        resolve(img);
+      } else {
+        resolve(null);
+      }
+    };
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {}).finally(() => done(true));
+      } else {
+        done(true);
+      }
+    };
+    img.onerror = () => done(false);
     img.src = src;
-    eyedropperImgCache.set(src, img);
-  }
-  return null;
+  });
+  decodedImgPending.set(src, p);
+  return p;
 }
 
 function getClippedPhotoSheetRect(
@@ -393,14 +453,19 @@ function maskCssStyle(
   maskUrl?: string
 ): React.CSSProperties {
   if (maskUrl) {
+    const safeUrl = maskUrl.replace(/"/g, '\\"');
     return {
-      WebkitMaskImage: `url(${maskUrl})`,
-      maskImage: `url(${maskUrl})`,
+      WebkitMaskImage: `url("${safeUrl}")`,
+      maskImage: `url("${safeUrl}")`,
       WebkitMaskSize: '100% 100%',
       maskSize: '100% 100%',
       WebkitMaskRepeat: 'no-repeat',
       maskRepeat: 'no-repeat',
-    };
+      WebkitMaskPosition: 'center',
+      maskPosition: 'center',
+      WebkitMaskMode: 'alpha',
+      maskMode: 'alpha',
+    } as React.CSSProperties;
   }
   const radStyle: React.CSSProperties = cornerRadius > 0 ? { borderRadius: cornerRadius } : {};
   switch (maskShape) {
@@ -485,16 +550,17 @@ const BrushableImageCanvas: React.FC<{
 
   useEffect(() => {
     let active = true;
-    const img = new Image();
-    if (!src.startsWith('blob:') && !src.startsWith('data:')) {
-      img.crossOrigin = 'anonymous';
+    const sync = getCachedImgSync(src);
+    if (sync) {
+      imgRef.current = sync;
+      setImgLoaded((n) => n + 1);
+      return;
     }
-    img.onload = () => {
-      if (!active) return;
+    getCachedImgAsync(src).then((img) => {
+      if (!active || !img) return;
       imgRef.current = img;
       setImgLoaded((n) => n + 1);
-    };
-    img.src = src;
+    });
     return () => {
       active = false;
     };
@@ -673,7 +739,9 @@ const PhotoMaskedImg: React.FC<{
         src={cp.pfixPreviewSrc || cp.src}
         alt={cp.photoName}
         draggable={false}
-        decoding="sync"
+        decoding="async"
+        data-clip-photo-id={layer.id}
+        data-pan-img={layer.id}
         referrerPolicy="no-referrer"
         className="pointer-events-none absolute max-w-none"
         style={{
@@ -912,7 +980,7 @@ const HANDLE_CURSORS: Record<HandleDir, string> = {
   w: 'ew-resize',
 };
 
-export const CanvasEditor: React.FC<CanvasEditorProps> = ({
+export const CanvasEditor: React.FC<CanvasEditorProps> = React.memo(({
   sheet,
   openDocs,
   activeDocId,
@@ -1000,6 +1068,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   onCreateShapeLayer,
   onEditSmartObjectContents,
   onRasterizeSmartObject,
+  onRefreshCanvas,
+  rapidWorkPsds = [],
+  onOpenRapidWorkPsd,
+  onRefreshRapidWorkList,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -1044,6 +1116,9 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     radiusNorm: number;
   } | null>(null);
   const lastHealPtRef = useRef<{ x: number; y: number } | null>(null);
+  const pendingFtUpdatesRef = useRef<Array<{ id: string; patch: Partial<AlbumLayer> }> | null>(null);
+  const ftPreviewElsRef = useRef<Map<string, HTMLElement>>(new Map());
+  const ftClipPhotoElsRef = useRef<Map<string, HTMLElement>>(new Map());
 
   // Per-document/tab independent GPU pan/zoom camera dictionary (ZERO React re-renders during zoom/pan!)
   const viewRef = useRef({ x: 40, y: 40, scale: 0.5 });
@@ -2022,7 +2097,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       if (!e) return;
       const cur = refs.current;
 
-      // HIGHEST PRIORITY: Dedicated Photoshop 2025 FreeTransformEngine (exclusive interception!)
+      // HIGHEST PRIORITY: Dedicated Photoshop 2025 FreeTransformEngine (60fps DOM preview, commit on pointerup!)
       const ftSession = transformSessionRef.current;
       if (ftSession && ftSession.activeDrag) {
         const pt = toLogical(e.clientX, e.clientY);
@@ -2040,12 +2115,53 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             transformHudElRef.current.style.transform = `translate3d(${e.clientX + 16}px, ${e.clientY + 16}px, 0)`;
             transformHudElRef.current.textContent = solved.hudText;
           }
-          if (solved.layerUpdates.length === 1) {
-            const u = solved.layerUpdates[0];
-            cur.onUpdateLayer(u.id, u.patch, false);
-          } else if (solved.layerUpdates.length > 1) {
+          pendingFtUpdatesRef.current = solved.layerUpdates;
+          const sheetEl = sheetRef.current;
+          if (sheetEl) {
             for (const u of solved.layerUpdates) {
-              cur.onUpdateLayer(u.id, u.patch, false);
+              let el = ftPreviewElsRef.current.get(u.id);
+              if (!el || !el.isConnected) {
+                el = sheetEl.querySelector<HTMLElement>(`[data-layer-id="${CSS.escape(u.id)}"]`) || undefined;
+                if (el) ftPreviewElsRef.current.set(u.id, el);
+              }
+              if (el) {
+                if (u.patch.x !== undefined) el.style.left = `${u.patch.x}px`;
+                if (u.patch.y !== undefined) el.style.top = `${u.patch.y}px`;
+                if (u.patch.width !== undefined) el.style.width = `${u.patch.width}px`;
+                if (u.patch.height !== undefined) el.style.height = `${u.patch.height}px`;
+                if (
+                  u.patch.rotation !== undefined ||
+                  u.patch.flipX !== undefined ||
+                  u.patch.flipY !== undefined
+                ) {
+                  const base = cur.sheet.layers.find((l) => l.id === u.id);
+                  const rot = u.patch.rotation ?? base?.rotation ?? 0;
+                  const fx = (u.patch.flipX ?? base?.flipX) ? -1 : 1;
+                  const fy = (u.patch.flipY ?? base?.flipY) ? -1 : 1;
+                  el.style.transform = `rotate(${rot}deg)${fx < 0 || fy < 0 ? ` scale(${fx}, ${fy})` : ''}`;
+                }
+              }
+              if (u.patch.clippedPhoto?.lockedRect) {
+                const base = cur.sheet.layers.find((l) => l.id === u.id);
+                if (base) {
+                  let clipEl = ftClipPhotoElsRef.current.get(u.id);
+                  if (!clipEl || !clipEl.isConnected) {
+                    clipEl =
+                      sheetEl.querySelector<HTMLElement>(
+                        `[data-clip-photo-id="${CSS.escape(u.id)}"]`
+                      ) || undefined;
+                    if (clipEl) ftClipPhotoElsRef.current.set(u.id, clipEl);
+                  }
+                  if (clipEl) {
+                    const lr = u.patch.clippedPhoto.lockedRect;
+                    clipEl.style.transition = 'none';
+                    clipEl.style.left = `${lr.x - base.x}px`;
+                    clipEl.style.top = `${lr.y - base.y}px`;
+                    clipEl.style.width = `${lr.width}px`;
+                    clipEl.style.height = `${lr.height}px`;
+                  }
+                }
+              }
             }
           }
         }
@@ -2427,13 +2543,16 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                 cur.onLiveMaskThumb?.(primary.id, tc.toDataURL('image/png'));
               };
               if (primary.layerMaskSrc) {
-                const img = new Image();
-                img.onload = () => {
-                  tctx.drawImage(img, 0, 0, 64, 64);
+                const cachedMask = getCachedImgSync(primary.layerMaskSrc);
+                if (cachedMask) {
+                  tctx.drawImage(cachedMask, 0, 0, 64, 64);
                   drawStrokes();
-                };
-                img.onerror = drawStrokes;
-                img.src = primary.layerMaskSrc;
+                } else {
+                  getCachedImgAsync(primary.layerMaskSrc).then((img) => {
+                    if (img) tctx.drawImage(img, 0, 0, 64, 64);
+                    drawStrokes();
+                  });
+                }
               } else {
                 drawStrokes();
               }
@@ -2535,7 +2654,13 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           st.origLayersMap.forEach((origPos, id) => {
             moves.push({ id, x: Math.round(origPos.x + appliedDx), y: Math.round(origPos.y + appliedDy) });
           });
-          cur.onMoveLayersBatch(moves, false);
+          if (st.dragDomEls) {
+            for (const el of st.dragDomEls) el.style.translate = `${appliedDx}px ${appliedDy}px`;
+          }
+          if (st.selDomEls) {
+            for (const el of st.selDomEls) el.style.translate = `${appliedDx}px ${appliedDy}px`;
+          }
+          st.pendingCommit = { kind: 'batch', moves };
         } else {
           const origCp = st.origLayer.clippedPhoto;
           // If mask is UNLINKED and Mask Thumbnail is focused, move ONLY the mask offset independently!
@@ -2544,15 +2669,24 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             st.origLayer.hasLayerMask &&
             st.origLayer.layerMaskLinked === false
           ) {
-            cur.onUpdateLayer(
-              st.layerId,
-              {
+            st.pendingCommit = {
+              kind: 'layer',
+              id: st.layerId,
+              patch: {
                 layerMaskOffsetX: Math.round((st.origLayer.layerMaskOffsetX || 0) + appliedDx),
                 layerMaskOffsetY: Math.round((st.origLayer.layerMaskOffsetY || 0) + appliedDy),
               },
-              false
-            );
+            };
             return;
+          }
+          if (st.dragDomEls) {
+            for (const el of st.dragDomEls) el.style.translate = `${appliedDx}px ${appliedDy}px`;
+          }
+          if (st.selDomEls) {
+            for (const el of st.selDomEls) el.style.translate = `${appliedDx}px ${appliedDy}px`;
+          }
+          if (st.origLayer.type === 'clip_box' && origCp && st.photoDomEls) {
+            for (const el of st.photoDomEls) el.style.translate = `${-appliedDx}px ${-appliedDy}px`;
           }
           const movePatch: Partial<AlbumLayer> = { x: Math.round(nx), y: Math.round(ny) };
           if (st.origLayer.type === 'clip_box' && origCp) {
@@ -2564,13 +2698,50 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               };
             }
           }
-          cur.onUpdateLayer(st.layerId, movePatch, false);
+          st.pendingCommit = { kind: 'layer', id: st.layerId, patch: movePatch };
         }
+      } else if (st.mode === 'group_move' && st.origGroupLayers && st.origGroupLayers.size > 0) {
+        const appliedDx = Math.round(dx);
+        const appliedDy = Math.round(dy);
+        if (st.dragDomEls) {
+          for (const el of st.dragDomEls) el.style.translate = `${appliedDx}px ${appliedDy}px`;
+        }
+        if (st.selDomEls) {
+          for (const el of st.selDomEls) el.style.translate = `${appliedDx}px ${appliedDy}px`;
+        }
+        const updates: Array<{ id: string; patch: Partial<AlbumLayer> }> = [];
+        st.origGroupLayers.forEach((orig, id) => {
+          const patch: Partial<AlbumLayer> = {
+            x: Math.round(orig.x + appliedDx),
+            y: Math.round(orig.y + appliedDy),
+          };
+          const liveLayer = cur.sheet.layers.find((l) => l.id === id);
+          if (liveLayer && liveLayer.type === 'clip_box' && liveLayer.clippedPhoto && orig.lockedRect) {
+            patch.clippedPhoto = {
+              ...liveLayer.clippedPhoto,
+              lockedRect: {
+                x: Math.round(orig.lockedRect.x + appliedDx),
+                y: Math.round(orig.lockedRect.y + appliedDy),
+                width: orig.lockedRect.width,
+                height: orig.lockedRect.height,
+              },
+            };
+          }
+          updates.push({ id, patch });
+        });
+        st.pendingCommit = { kind: 'group', updates };
       } else if (st.mode === 'photo_move' && st.origLayer.clippedPhoto && st.origPhotoRect) {
         const origCp = st.origLayer.clippedPhoto;
-        cur.onUpdateLayer(
-          st.layerId,
-          {
+        if (st.photoDomEls) {
+          for (const el of st.photoDomEls) el.style.translate = `${dx}px ${dy}px`;
+        }
+        if (st.selDomEls) {
+          for (const el of st.selDomEls) el.style.translate = `${dx}px ${dy}px`;
+        }
+        st.pendingCommit = {
+          kind: 'layer',
+          id: st.layerId,
+          patch: {
             clippedPhoto: {
               ...origCp,
               lockedRect: {
@@ -2581,22 +2752,24 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               },
             },
           },
-          false
-        );
+        };
       } else if (st.mode === 'pan_inner' && st.origLayer.clippedPhoto) {
         const panDx = dx / Math.max(1, st.origLayer.width);
         const panDy = dy / Math.max(1, st.origLayer.height);
-        cur.onUpdateLayer(
-          st.layerId,
-          {
+        if (st.photoDomEls) {
+          for (const el of st.photoDomEls) el.style.translate = `${dx}px ${dy}px`;
+        }
+        st.pendingCommit = {
+          kind: 'layer',
+          id: st.layerId,
+          patch: {
             clippedPhoto: {
               ...st.origLayer.clippedPhoto,
               panX: Math.max(-1.2, Math.min(1.2, st.origLayer.clippedPhoto.panX + panDx)),
               panY: Math.max(-1.2, Math.min(1.2, st.origLayer.clippedPhoto.panY + panDy)),
             },
           },
-          false
-        );
+        };
       } else if (st.mode === 'pan_inner' && st.origLayer.type === 'image') {
         const baseCrop = st.origLayer.imageCrop || {
           scale: 1,
@@ -2606,17 +2779,20 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
         };
         const panDx = dx / Math.max(1, st.origLayer.width);
         const panDy = dy / Math.max(1, st.origLayer.height);
-        cur.onUpdateLayer(
-          st.layerId,
-          {
+        if (st.photoDomEls) {
+          for (const el of st.photoDomEls) el.style.translate = `${dx}px ${dy}px`;
+        }
+        st.pendingCommit = {
+          kind: 'layer',
+          id: st.layerId,
+          patch: {
             imageCrop: {
               ...baseCrop,
               panX: Math.max(-1.2, Math.min(1.2, baseCrop.panX + panDx)),
               panY: Math.max(-1.2, Math.min(1.2, baseCrop.panY + panDy)),
             },
           },
-          false
-        );
+        };
       }
     };
 
@@ -2675,11 +2851,23 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       }
       const cur = refs.current;
 
-      // HIGHEST PRIORITY: Finish active FreeTransformEngine drag cleanly (session stays open until Enter/Esc)
+      // HIGHEST PRIORITY: Finish active FreeTransformEngine drag and commit once to React state
       if (transformSessionRef.current?.activeDrag) {
         transformSessionRef.current.activeDrag = null;
         if (transformHudElRef.current) transformHudElRef.current.style.display = 'none';
-        cur.onCommitHistory();
+        const pending = pendingFtUpdatesRef.current;
+        pendingFtUpdatesRef.current = null;
+        ftPreviewElsRef.current.clear();
+        ftClipPhotoElsRef.current.forEach((clipEl) => {
+          clipEl.style.transition = '';
+        });
+        ftClipPhotoElsRef.current.clear();
+        if (pending && pending.length > 0) {
+          for (const u of pending) {
+            cur.onUpdateLayer(u.id, u.patch, false);
+          }
+          cur.onCommitHistory();
+        }
         return;
       }
 
@@ -2859,22 +3047,22 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                 ? target.clippedPhoto.pfixPreviewSrc || target.clippedPhoto.src
                 : target.pfixPreviewSrc || target.imageSrc;
             if (srcUrl) {
-              const img = new Image();
-              if (!srcUrl.startsWith('blob:') && !srcUrl.startsWith('data:')) img.crossOrigin = 'anonymous';
-              img.onload = () => {
+              getCachedImgAsync(srcUrl).then((img) => {
+                if (!img) return;
                 const c = document.createElement('canvas');
                 c.width = img.naturalWidth;
                 c.height = img.naturalHeight;
                 c.getContext('2d')?.drawImage(img, 0, 0);
                 const layerRect = { x: target.x, y: target.y, width: target.width, height: target.height };
                 const poly = selectObjectInRect(c, { x: rx, y: ry, width: rw, height: rh }, layerRect);
+                c.width = 0;
+                c.height = 0;
                 if (poly.length >= 3) {
                   const nextMask = combineSelection(cur.activeSelectionMask || null, poly, 'freehand', os.combineOp);
                   cur.onChangeSelectionMask?.(nextMask);
                   cur.onChangeSelectionPath?.(poly);
                 }
-              };
-              img.src = srcUrl;
+              });
             }
           }
         }
@@ -2902,22 +3090,22 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             if (srcUrl) {
               const effOp: SelectionCombineOp =
                 e.shiftKey && e.altKey ? 'intersect' : e.shiftKey ? 'add' : e.altKey ? 'subtract' : cur.selectionCombineOp || 'replace';
-              const img = new Image();
-              if (!srcUrl.startsWith('blob:') && !srcUrl.startsWith('data:')) img.crossOrigin = 'anonymous';
-              img.onload = () => {
+              getCachedImgAsync(srcUrl).then((img) => {
+                if (!img) return;
                 const c = document.createElement('canvas');
                 c.width = img.naturalWidth;
                 c.height = img.naturalHeight;
                 c.getContext('2d')?.drawImage(img, 0, 0);
                 const layerRect = { x: target.x, y: target.y, width: target.width, height: target.height };
                 const poly = quickSelectBrush(c, stroke, layerRect, Math.max(8, cur.brushSettings.size / 2));
+                c.width = 0;
+                c.height = 0;
                 if (poly.length >= 3) {
                   const nextMask = combineSelection(cur.activeSelectionMask || null, poly, 'freehand', effOp);
                   cur.onChangeSelectionMask?.(nextMask);
                   cur.onChangeSelectionPath?.(poly);
                 }
-              };
-              img.src = srcUrl;
+              });
             }
           }
         }
@@ -3096,13 +3284,16 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                 cur.onLiveMaskThumb?.(primary.id, tc.toDataURL('image/png'));
               };
               if (primary.layerMaskSrc) {
-                const img = new Image();
-                img.onload = () => {
-                  tctx.drawImage(img, 0, 0, 64, 64);
+                const cachedMask = getCachedImgSync(primary.layerMaskSrc);
+                if (cachedMask) {
+                  tctx.drawImage(cachedMask, 0, 0, 64, 64);
                   finishThumb();
-                };
-                img.onerror = finishThumb;
-                img.src = primary.layerMaskSrc;
+                } else {
+                  getCachedImgAsync(primary.layerMaskSrc).then((img) => {
+                    if (img) tctx.drawImage(img, 0, 0, 64, 64);
+                    finishThumb();
+                  });
+                }
               } else {
                 finishThumb();
               }
@@ -3115,8 +3306,33 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       }
 
       const st = interactionRef.current;
-      if (st?.changed) cur.onCommitHistory();
       interactionRef.current = null;
+      if (st) {
+        if (st.dragDomEls) {
+          for (const el of st.dragDomEls) el.style.translate = '';
+        }
+        if (st.selDomEls) {
+          for (const el of st.selDomEls) el.style.translate = '';
+        }
+        if (st.photoDomEls) {
+          for (const el of st.photoDomEls) el.style.translate = '';
+        }
+        const commit = st.pendingCommit;
+        if (commit) {
+          if (commit.kind === 'batch') {
+            cur.onMoveLayersBatch(commit.moves, true);
+          } else if (commit.kind === 'layer') {
+            cur.onUpdateLayer(commit.id, commit.patch, true);
+          } else if (commit.kind === 'group') {
+            for (const u of commit.updates) {
+              cur.onUpdateLayer(u.id, u.patch, false);
+            }
+            cur.onCommitHistory();
+          }
+        } else if (st.changed) {
+          cur.onCommitHistory();
+        }
+      }
       if (lastSnapRef.current.v !== null || lastSnapRef.current.h !== null) {
         lastSnapRef.current = { v: null, h: null };
         setSnapGuides({ v: null, h: null });
@@ -3281,6 +3497,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       if (insidePhoto) {
         onSelectClipPhoto(layer.id);
         if (!layer.locked && layer.clippedPhoto) {
+          const sheetEl = sheetRef.current;
           interactionRef.current = {
             mode: 'photo_move',
             layerId: layer.id,
@@ -3288,6 +3505,12 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             startClientY: e.clientY,
             origLayer: shallowCloneLayer(layer),
             origPhotoRect: pRect,
+            photoDomEls: sheetEl
+              ? Array.from(sheetEl.querySelectorAll<HTMLElement>(`[data-clip-photo-id="${CSS.escape(layer.id)}"]`))
+              : [],
+            selDomEls: sheetEl
+              ? Array.from(sheetEl.querySelectorAll<HTMLElement>(`[data-sel-photo="${CSS.escape(layer.id)}"]`))
+              : [],
           };
           return;
         }
@@ -3320,12 +3543,16 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       ((layer.type === 'clip_box' && layer.clippedPhoto) ||
         (layer.type === 'image' && layer.imageSrc))
     ) {
+      const sheetEl = sheetRef.current;
       interactionRef.current = {
         mode: 'pan_inner',
         layerId: layer.id,
         startClientX: e.clientX,
         startClientY: e.clientY,
         origLayer: shallowCloneLayer(layer),
+        photoDomEls: sheetEl
+          ? Array.from(sheetEl.querySelectorAll<HTMLElement>(`[data-pan-img="${CSS.escape(layer.id)}"]`))
+          : [],
       };
       return;
     }
@@ -3343,6 +3570,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     ) {
       const pRect = getClippedPhotoSheetRect(layer);
       if (pRect) {
+        const sheetEl = sheetRef.current;
         interactionRef.current = {
           mode: 'photo_move',
           layerId: layer.id,
@@ -3350,6 +3578,12 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           startClientY: e.clientY,
           origLayer: shallowCloneLayer(layer),
           origPhotoRect: pRect,
+          photoDomEls: sheetEl
+            ? Array.from(sheetEl.querySelectorAll<HTMLElement>(`[data-clip-photo-id="${CSS.escape(layer.id)}"]`))
+            : [],
+          selDomEls: sheetEl
+            ? Array.from(sheetEl.querySelectorAll<HTMLElement>(`[data-sel-photo="${CSS.escape(layer.id)}"]`))
+            : [],
         };
         return;
       }
@@ -3369,6 +3603,23 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       }
     }
 
+    const sheetEl = sheetRef.current;
+    const dragDomEls: HTMLElement[] = [];
+    const selDomEls: HTMLElement[] = [];
+    if (sheetEl) {
+      origLayersMap.forEach((_v, id) => {
+        const escaped = CSS.escape(id);
+        const layerEl = sheetEl.querySelector<HTMLElement>(`[data-layer-id="${escaped}"]`);
+        if (layerEl) dragDomEls.push(layerEl);
+        const selEl = sheetEl.querySelector<HTMLElement>(`[data-sel-id="${escaped}"]`);
+        if (selEl) selDomEls.push(selEl);
+      });
+    }
+    const photoDomEls =
+      sheetEl && origLayersMap.size === 1 && layer.type === 'clip_box' && layer.clippedPhoto
+        ? Array.from(sheetEl.querySelectorAll<HTMLElement>(`[data-clip-photo-id="${CSS.escape(layer.id)}"]`))
+        : undefined;
+
     interactionRef.current = {
       mode: 'move',
       layerId: layer.id,
@@ -3380,6 +3631,9 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           ? getClippedPhotoSheetRect(layer) || undefined
           : undefined,
       origLayersMap,
+      dragDomEls,
+      selDomEls,
+      photoDomEls,
     };
   };
 
@@ -3826,6 +4080,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     if (layer.locked || !layer.clippedPhoto) return;
     const pRect = getClippedPhotoSheetRect(layer);
     if (!pRect) return;
+    const sheetEl = sheetRef.current;
     interactionRef.current = {
       mode: 'photo_move',
       layerId: layer.id,
@@ -3833,6 +4088,12 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       startClientY: e.clientY,
       origLayer: shallowCloneLayer(layer),
       origPhotoRect: pRect,
+      photoDomEls: sheetEl
+        ? Array.from(sheetEl.querySelectorAll<HTMLElement>(`[data-clip-photo-id="${CSS.escape(layer.id)}"]`))
+        : [],
+      selDomEls: sheetEl
+        ? Array.from(sheetEl.querySelectorAll<HTMLElement>(`[data-sel-photo="${CSS.escape(layer.id)}"]`))
+        : [],
     };
   };
 
@@ -3903,6 +4164,17 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       });
     }
     if (origGroupLayers.size === 0) return;
+    const sheetEl = sheetRef.current;
+    const dragDomEls: HTMLElement[] = [];
+    const selDomEls: HTMLElement[] = [];
+    if (sheetEl) {
+      origGroupLayers.forEach((_v, id) => {
+        const layerEl = sheetEl.querySelector<HTMLElement>(`[data-layer-id="${CSS.escape(id)}"]`);
+        if (layerEl) dragDomEls.push(layerEl);
+      });
+      const grpSel = sheetEl.querySelector<HTMLElement>('[data-sel-group="1"]');
+      if (grpSel) selDomEls.push(grpSel);
+    }
     interactionRef.current = {
       mode: 'group_move',
       layerId: groupMemberLayers[0].id,
@@ -3911,6 +4183,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       origLayer: shallowCloneLayer(groupMemberLayers[0]),
       origGroupBounds: { ...groupBounds },
       origGroupLayers,
+      dragDomEls,
+      selDomEls,
     };
   };
 
@@ -4091,16 +4365,20 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           )}
         </div>
 
-        {/* Fast Tab Switcher & Count (handles up to 100 open PSDs effortlessly) */}
-        {openDocs.length > 0 && (
+        {/* Fast Tab Switcher & Count + Rapid Work PSD Browser (handles up to 100 open PSDs effortlessly) */}
+        {(openDocs.length > 0 || rapidWorkPsds.length > 0) && (
           <div className="relative shrink-0 h-full flex items-center gap-1 pr-1.5 pl-1 border-l border-white/10 bg-[#141417]">
             <button
               type="button"
               onClick={() => {
-                setTabListOpen((v) => !v);
+                setTabListOpen((v) => {
+                  const next = !v;
+                  if (next) onRefreshRapidWorkList?.();
+                  return next;
+                });
                 setTabListQuery('');
               }}
-              title={`Browse & search all open PSD tabs (${openDocs.length} / 100)`}
+              title={`Browse open tabs (${openDocs.length}/100) & Rapid Work PSDs`}
               className={`h-5 px-1.5 rounded text-[10px] font-mono-tabular flex items-center gap-1 transition-colors ${
                 tabListOpen
                   ? 'bg-[#E5A93C] text-[#0D0D0F] font-semibold'
@@ -4126,7 +4404,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                   className="fixed inset-0 z-[740]"
                   onClick={() => setTabListOpen(false)}
                 />
-                <div className="absolute right-0 top-full mt-0.5 z-[750] w-72 rounded-md bg-[#1e1e24] border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-80">
+                <div className="absolute right-0 top-full mt-0.5 z-[750] w-80 rounded-md bg-[#1e1e24] border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-96">
                   <div className="p-2 border-b border-white/10 bg-[#16161b] flex items-center gap-1.5">
                     <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                     <input
@@ -4134,7 +4412,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                       autoFocus
                       value={tabListQuery}
                       onChange={(e) => setTabListQuery(e.target.value)}
-                      placeholder="Jump to open PSD…"
+                      placeholder="Search open tabs or Rapid Work PSDs…"
                       className="flex-1 min-w-0 bg-transparent text-[11px] text-white placeholder:text-zinc-500 outline-none"
                     />
                     {tabListQuery && (
@@ -4146,8 +4424,23 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                         <X className="w-3 h-3" />
                       </button>
                     )}
+                    {onRefreshRapidWorkList && (
+                      <button
+                        type="button"
+                        onClick={() => onRefreshRapidWorkList()}
+                        title="Refresh Rapid Work PSD list"
+                        className="p-0.5 rounded text-zinc-400 hover:text-[#E5A93C] hover:bg-white/10"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                   <div className="flex-1 overflow-y-auto py-1">
+                    {openDocs.length > 0 && (
+                      <div className="px-2 py-1 text-[9.5px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Open Tabs ({openDocs.length}/100)
+                      </div>
+                    )}
                     {openDocs
                       .filter((d) =>
                         tabListQuery.trim()
@@ -4193,6 +4486,55 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                           </div>
                         );
                       })}
+                    {(() => {
+                      const q = tabListQuery.trim().toLowerCase();
+                      const filteredDisk = rapidWorkPsds.filter((f) =>
+                        q ? f.name.toLowerCase().includes(q) : true
+                      );
+                      if (filteredDisk.length === 0) return null;
+                      return (
+                        <div className="mt-1 pt-1 border-t border-white/10">
+                          <div className="px-2 py-1 text-[9.5px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center justify-between">
+                            <span>Rapid Work Folder ({filteredDisk.length})</span>
+                          </div>
+                          {filteredDisk.map((file) => {
+                            const stem = file.name.replace(/\.psd$/i, '').toLowerCase();
+                            const openMatch = openDocs.find(
+                              (d) =>
+                                d.title.replace(/\.psd$/i, '').toLowerCase() === stem ||
+                                d.title.toLowerCase() === file.name.toLowerCase()
+                            );
+                            return (
+                              <button
+                                key={`rw-${file.path}`}
+                                type="button"
+                                onClick={() => {
+                                  if (openMatch) {
+                                    onSwitchDoc(openMatch.id);
+                                  } else {
+                                    onOpenRapidWorkPsd?.(file.path, file.name);
+                                  }
+                                  setTabListOpen(false);
+                                }}
+                                className="w-full flex items-center gap-1.5 px-2 py-1 text-[11px] text-left text-zinc-200 hover:bg-white/8"
+                              >
+                                <FolderOpen className="w-3 h-3 shrink-0 text-[#E5A93C]/80" />
+                                <span className="flex-1 min-w-0 truncate">{file.name}</span>
+                                <span
+                                  className={`text-[9px] px-1.5 py-0.5 rounded font-medium shrink-0 ${
+                                    openMatch
+                                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                      : 'bg-white/8 text-zinc-400 border border-white/10'
+                                  }`}
+                                >
+                                  {openMatch ? 'Open' : 'Unopened'}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </>
@@ -4593,6 +4935,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                       <MaskedLayerShell key={layer.id} layer={layer}>
                         {(layerMaskCss) => (
                           <div
+                            data-layer-id={layer.id}
                             style={{ ...commonBoxStyle, ...(cp ? undefined : layerMaskCss) }}
                             onPointerDown={(e) => beginLayerDrag(e, layer)}
                             onDoubleClick={(e) => {
@@ -4672,7 +5015,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                           >
                             <div
                               className={`relative w-full h-full overflow-hidden ${
-                                !cp && !layer.originalShapeSrc && !layer.stroke.enabled
+                                !cp && !layer.originalShapeSrc && !layer.maskUrl && !layer.stroke.enabled
                                   ? 'border border-dashed border-white/30'
                                   : ''
                               }`}
@@ -4686,7 +5029,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                             >
                               {cp && fitted ? (
                                 <>
-                                  {layer.originalShapeSrc && (!layer.isShapeLayer || !layer.shapeModified) ? (
+                                  {!layer.maskUrl && layer.originalShapeSrc && (!layer.isShapeLayer || !layer.shapeModified) ? (
                                     <img
                                       src={layer.originalShapeSrc}
                                       alt=""
@@ -4710,21 +5053,35 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                                     tipTick={brushTipTick}
                                   />
                                 </>
+                              ) : layer.maskUrl ? (
+                                <div
+                                  className="w-full h-full flex flex-col items-center justify-center text-zinc-200/80"
+                                  style={{
+                                    backgroundColor:
+                                      layer.shapeFillColor && layer.shapeFillColor !== 'transparent'
+                                        ? layer.shapeFillColor
+                                        : layer.boxFillColor && layer.boxFillColor !== 'transparent'
+                                        ? layer.boxFillColor
+                                        : 'rgba(59,59,71,0.92)',
+                                  }}
+                                >
+                                  <span
+                                    className={`text-sm font-mono-tabular font-semibold tracking-wider drop-shadow ${
+                                      layer.slotOrientation === 'portrait'
+                                        ? 'text-yellow-300'
+                                        : 'text-zinc-200'
+                                    }`}
+                                  >
+                                    {layer.name}
+                                  </span>
+                                </div>
                               ) : layer.originalShapeSrc && (!layer.isShapeLayer || !layer.shapeModified) ? (
                                 <img
                                   src={layer.originalShapeSrc}
                                   alt={layer.name}
                                   draggable={false}
-                                  decoding="sync"
+                                  decoding="async"
                                   className="pointer-events-none w-full h-full object-fill"
-                                />
-                              ) : layer.maskUrl ? (
-                                <div
-                                  className="w-full h-full"
-                                  style={{
-                                    backgroundColor: layer.shapeFillColor || layer.boxFillColor || 'rgba(59,59,71,0.95)',
-                                    ...maskStyle,
-                                  }}
                                 />
                               ) : (
                                 <div
@@ -4795,6 +5152,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                       <MaskedLayerShell key={layer.id} layer={layer}>
                         {(layerMaskCss) => (
                           <div
+                            data-layer-id={layer.id}
                             style={{ ...commonBoxStyle, ...layerMaskCss }}
                             onPointerDown={(e) => beginLayerDrag(e, layer)}
                             onDoubleClick={(e) => {
@@ -4923,6 +5281,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                     <MaskedLayerShell key={layer.id} layer={layer}>
                       {(layerMaskCss) => (
                         <div
+                          data-layer-id={layer.id}
                           style={{ ...commonBoxStyle, ...layerMaskCss }}
                           onPointerDown={(e) => beginLayerDrag(e, layer)}
                           onDoubleClick={(e) => {
@@ -4969,7 +5328,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                                 src={effectiveImgSrc}
                                 alt={layer.name}
                                 draggable={false}
-                                decoding="sync"
+                                decoding="async"
+                                data-pan-img={layer.id}
                                 referrerPolicy="no-referrer"
                                 className="pointer-events-none select-none max-w-none absolute"
                                 style={{
@@ -4984,7 +5344,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                                 src={effectiveImgSrc}
                                 alt={layer.name}
                                 draggable={false}
-                                decoding="sync"
+                                decoding="async"
                                 referrerPolicy="no-referrer"
                                 className="w-full h-full object-fill pointer-events-none"
                               />
@@ -5057,6 +5417,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                         ? prevLayer.pfixPreviewSrc || prevLayer.imageSrc
                         : undefined)
                   );
+                  const clipRot = prevLayer.rotation || 0;
+                  const clipSx = prevLayer.flipX ? -1 : 1;
+                  const clipSy = prevLayer.flipY ? -1 : 1;
+                  const hasClipTransform = clipRot !== 0 || clipSx !== 1 || clipSy !== 1;
                   return (
                     <div
                       key={`clip-${layer.id}`}
@@ -5068,6 +5432,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                         height: prevLayer.height,
                         overflow: 'hidden',
                         pointerEvents: 'none',
+                        transformOrigin: 'center center',
+                        ...(hasClipTransform
+                          ? { transform: `rotate(${clipRot}deg) scale(${clipSx}, ${clipSy})` }
+                          : {}),
                         ...baseMaskStyle,
                       }}
                     >
@@ -5315,6 +5683,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
               !cropEditLayerId &&
               !editingTextId && (
                 <div
+                  data-sel-group="1"
                   className="pointer-events-none absolute z-30"
                   style={{
                     left: groupBounds.x,
@@ -5360,6 +5729,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                 .map((l) => (
                   <div
                     key={`sel-${l.id}`}
+                    data-sel-id={l.id}
                     className="pointer-events-none absolute border-dashed"
                     style={{
                       left: l.x,
@@ -5394,6 +5764,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
                 if (isPhotoTarget && photoRect) {
                   return (
                     <div
+                      data-sel-photo={selectedLayer.id}
                       className="pointer-events-none absolute z-30"
                       style={{
                         left: photoRect.x,
@@ -5422,6 +5793,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
 
                 return (
                   <div
+                    data-sel-id={selectedLayer.id}
                     className="pointer-events-none absolute z-30"
                     style={{
                       left: selectedLayer.x,
@@ -5670,6 +6042,22 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             <span className="text-zinc-600 hidden md:inline">|</span>
             <span ref={cursorReadoutRef} className="hidden md:inline text-zinc-400" />
           </div>
+
+          {/* Compact Top-Right Canvas Refresh Button (clears stale bitmap/layer caches & re-renders) */}
+          {onRefreshCanvas && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onRefreshCanvas();
+              }}
+              title="Refresh canvas (clear cached bitmaps & force re-render)"
+              className="absolute top-2.5 right-2.5 z-30 h-7 w-7 flex items-center justify-center rounded-md bg-[#121215]/85 hover:bg-[#E5A93C] text-zinc-300 hover:text-[#0D0D0F] border border-white/15 hover:border-[#E5A93C] shadow-lg transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           {/* Rubylith (\) 50% Red Mask Overlay indicator */}
           {rubylithVisible && (
@@ -6233,4 +6621,4 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       </div>
     </div>
   );
-};
+});
